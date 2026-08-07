@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+
+# Local documents and generated vector store
+data/manuals/
+chroma_db/
+
+# Environment and editor files
+.env
+.vscode/
+.idea/
