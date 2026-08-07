@@ -8,9 +8,10 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from app.services.retrieval_service import RetrievalService
 
+
 service = RetrievalService()
 
-context = service.retrieve_context(
+result = service.retrieve_context(
     "How do I import students?"
 )
 
@@ -19,4 +20,19 @@ print("=" * 60)
 print("RETRIEVED CONTEXT")
 print("=" * 60)
 
-print(context)
+print(result.context)
+
+print("\n")
+print("=" * 60)
+print("SOURCES")
+print("=" * 60)
+
+for source in result.sources:
+
+    print(f"Source      : {source.get('source', 'Unknown source')}")
+    print(f"Chunk Index : {source.get('chunk_index', 'Unknown')}")
+
+    if "page" in source:
+        print(f"Page        : {source['page']}")
+
+    print("-" * 60)

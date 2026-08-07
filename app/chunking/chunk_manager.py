@@ -1,5 +1,6 @@
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+from app.models import Document, Chunk
 from app.core.config import settings
 from app.core.logger import logger
 
@@ -22,10 +23,32 @@ class ChunkManager:
             ]
         )
 
-    def split(self, text: str) -> list[str]:
+    def split(self, document: Document) -> list[Chunk]:
 
-        chunks = self.splitter.split_text(text)
+        texts = self.splitter.split_text(
+            document.text
+        )
 
-        logger.info(f"Total Chunks Created: {len(chunks)}")
+        chunks = []
+
+        for index, text in enumerate(texts):
+
+            chunks.append(
+
+                Chunk(
+
+                    text=text,
+
+                    source=document.source,
+
+                    chunk_index=index
+
+                )
+
+            )
+
+        logger.info(
+            f"Total Chunks Created: {len(chunks)}"
+        )
 
         return chunks

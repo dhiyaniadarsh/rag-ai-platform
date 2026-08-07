@@ -20,14 +20,14 @@ class ChatService:
         logger.info("Starting chat pipeline...")
 
         # Step 1
-        context = self.retrieval_service.retrieve_context(
+        retrieval_result = self.retrieval_service.retrieve_context(
             question
         )
 
         # Step 2
         prompt = self.prompt_service.build_prompt(
             question,
-            context
+            retrieval_result.context
         )
 
         # Step 3

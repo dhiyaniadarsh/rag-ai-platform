@@ -1,15 +1,21 @@
 import ollama
 
+from app.models import Chunk
+from app.models import EmbeddedChunk
 from app.core.logger import logger
+from app.core.config import settings
 
 
 class EmbeddingService:
 
-    def __init__(self, model="nomic-embed-text"):
+    def __init__(self):
 
-        self.model = model
+        self.model = settings.EMBEDDING_MODEL
 
-    def generate_embedding(self, text: str):
+    def generate_embedding(
+        self,
+        text: str
+    ):
 
         logger.info("Generating embedding...")
 
@@ -22,22 +28,43 @@ class EmbeddingService:
 
         return response["embeddings"][0]
 
-    def generate_embeddings(self, texts: list[str]):
+    def generate_embeddings(
+        self,
+        chunks: list[Chunk]
+    ) -> list[EmbeddedChunk]:
 
-        embeddings = []
+        embedded_chunks = []
 
-        total = len(texts)
+        total = len(chunks)
 
-        logger.info(f"Generating embeddings for {total} chunks...")
+        logger.info(
+            f"Generating embeddings for {total} chunks..."
+        )
 
-        for index, text in enumerate(texts):
+        for index, chunk in enumerate(chunks):
 
-            embedding = self.generate_embedding(text)
+            embedding = self.generate_embedding(
+                chunk.text
+            )
 
-            embeddings.append(embedding)
+            embedded_chunk = EmbeddedChunk(
+                text=chunk.text,
+                embedding=embedding,
+                source=chunk.source,
+                chunk_index=chunk.chunk_index,
+                page=chunk.page
+            )
 
-            logger.info(f"Chunk {index + 1}/{total} completed")
+            embedded_chunks.append(
+                embedded_chunk
+            )
 
-        logger.info("All embeddings generated successfully")
+            logger.info(
+                f"Chunk {index + 1}/{total} completed"
+            )
 
-        return embeddings
+        logger.info(
+            "All embeddings generated successfully"
+        )
+
+        return embedded_chunks

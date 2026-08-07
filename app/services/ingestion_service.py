@@ -39,29 +39,40 @@ class IngestionService:
         # Load PDF
         # -----------------------------------
 
-        text = self.pdf_loader.load(pdf_path)
+        document = self.pdf_loader.load(
+            pdf_path
+        )
 
         # -----------------------------------
         # Split into Chunks
         # -----------------------------------
 
-        chunks = self.chunk_manager.split(text)
+        chunks = self.chunk_manager.split(
+            document
+        )
 
         # -----------------------------------
         # Generate Embeddings
         # -----------------------------------
 
-        embeddings = self.embedding_service.generate_embeddings(
-            chunks
+        embedded_chunks = (
+            self.embedding_service.generate_embeddings(
+                chunks
+            )
         )
 
         # -----------------------------------
         # Store into ChromaDB
         # -----------------------------------
 
+        # Existing vectors may predate source metadata. Reset only after all
+        # embeddings are ready, then rebuild the local collection consistently.
+        self.repository.reset_collection()
+
         self.repository.store_documents(
-            chunks,
-            embeddings
+            embedded_chunks
         )
 
-        logger.info("Ingestion completed successfully.")
+        logger.info(
+            "Ingestion completed successfully."
+        )

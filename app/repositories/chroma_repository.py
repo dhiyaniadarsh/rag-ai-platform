@@ -1,5 +1,6 @@
 import chromadb
 
+from app.models import EmbeddedChunk
 from app.core.config import settings
 from app.core.logger import logger
 
@@ -16,22 +17,62 @@ class ChromaRepository:
             name=settings.COLLECTION_NAME
         )
 
-    def store_documents(self, chunks, embeddings):
+    def store_documents(
+        self,
+        embedded_chunks: list[EmbeddedChunk]
+    ):
 
         ids = [
-            f"doc_{i}"
-            for i in range(len(chunks))
+            f"{chunk.source}_{chunk.chunk_index}"
+            for chunk in embedded_chunks
         ]
 
-        self.collection.add(
+        documents = [
+            chunk.text
+            for chunk in embedded_chunks
+        ]
+
+        embeddings = [
+            chunk.embedding
+            for chunk in embedded_chunks
+        ]
+
+        metadatas = []
+
+        for chunk in embedded_chunks:
+            metadata = {
+                "source": chunk.source,
+                "chunk_index": chunk.chunk_index
+            }
+
+            if chunk.page is not None:
+                metadata["page"] = chunk.page
+
+            metadatas.append(metadata)
+
+        self.collection.upsert(
             ids=ids,
-            documents=chunks,
-            embeddings=embeddings
+            documents=documents,
+            embeddings=embeddings,
+            metadatas=metadatas
         )
 
         logger.info(
-            f"Stored {len(chunks)} chunks in ChromaDB"
+            f"Stored {len(embedded_chunks)} chunks in ChromaDB"
         )
+
+    def reset_collection(self):
+        """Remove stale vectors before rebuilding the local index."""
+
+        self.client.delete_collection(
+            name=settings.COLLECTION_NAME
+        )
+
+        self.collection = self.client.get_or_create_collection(
+            name=settings.COLLECTION_NAME
+        )
+
+        logger.info("Reset ChromaDB collection for re-ingestion")
 
     def similarity_search(
         self,
@@ -41,7 +82,7 @@ class ChromaRepository:
 
         results = self.collection.query(
             query_embeddings=[query_embedding],
-            n_results=top_k
+            n_results=top_k * 2
         )
 
         return results
