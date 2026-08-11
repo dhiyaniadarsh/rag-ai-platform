@@ -1,29 +1,33 @@
-import sys
-
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(
-        encoding="utf-8",
-        errors="replace"
-    )
-
+from app.services.retrieval_service import RetrievalService
 from app.services.prompt_service import PromptService
 
-service = PromptService()
 
-context = """
-Step 15: Go to Programme Settings.
+retrieval_service = RetrievalService()
+prompt_service = PromptService()
 
-Step 16: Open Import Students.
-
-Step 17: Click Import Student.
-"""
 
 question = "How do I import students?"
 
-prompt = service.build_prompt(
-    question=question,
-    context=context
+
+# -----------------------------------
+# Retrieve context + sources
+# -----------------------------------
+
+result = retrieval_service.retrieve_context(
+    question
 )
+
+
+# -----------------------------------
+# Build prompt
+# -----------------------------------
+
+prompt = prompt_service.build_prompt(
+    question=question,
+    context=result.context,
+    sources=result.sources
+)
+
 
 print("\n")
 print("=" * 60)

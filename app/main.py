@@ -9,6 +9,7 @@ app = FastAPI(
     version="2.0.0"
 )
 
+
 chat_service = ChatService()
 
 
@@ -18,6 +19,7 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
+    sources: list[dict]
 
 
 @app.get("/")
@@ -28,13 +30,17 @@ def home():
     }
 
 
-@app.post("/chat", response_model=ChatResponse)
+@app.post(
+    "/chat",
+    response_model=ChatResponse
+)
 def chat(request: ChatRequest):
 
-    answer = chat_service.ask(
+    result = chat_service.ask(
         request.question
     )
 
     return ChatResponse(
-        answer=answer
+        answer=result.answer,
+        sources=result.sources
     )

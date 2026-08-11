@@ -1,3 +1,5 @@
+from app.models import ChatResult
+
 from app.services.retrieval_service import RetrievalService
 from app.services.prompt_service import PromptService
 from app.services.llm_service import LLMService
@@ -15,26 +17,50 @@ class ChatService:
 
         self.llm_service = LLMService()
 
-    def ask(self, question: str) -> str:
+    def ask(
+        self,
+        question: str
+    ) -> ChatResult:
 
         logger.info("Starting chat pipeline...")
 
-        # Step 1
-        retrieval_result = self.retrieval_service.retrieve_context(
-            question
+        # -----------------------------------
+        # Step 1: Retrieve context + sources
+        # -----------------------------------
+
+        retrieval_result = (
+            self.retrieval_service.retrieve_context(
+                question
+            )
         )
 
-        # Step 2
+        # -----------------------------------
+        # Step 2: Build prompt
+        # -----------------------------------
+
         prompt = self.prompt_service.build_prompt(
-            question,
-            retrieval_result.context
+            question=question,
+            context=retrieval_result.context,
+            sources=retrieval_result.sources
         )
 
-        # Step 3
+        # -----------------------------------
+        # Step 3: Generate answer
+        # -----------------------------------
+
         answer = self.llm_service.generate_response(
             prompt
         )
 
-        logger.info("Chat pipeline completed.")
+        # -----------------------------------
+        # Step 4: Return answer + sources
+        # -----------------------------------
 
-        return answer
+        logger.info(
+            "Chat pipeline completed."
+        )
+
+        return ChatResult(
+            answer=answer,
+            sources=retrieval_result.sources
+        )

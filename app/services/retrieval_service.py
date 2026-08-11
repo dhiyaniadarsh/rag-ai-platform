@@ -34,8 +34,14 @@ class RetrievalService:
         )
 
         documents = results["documents"][0]
+
         metadata_groups = results.get("metadatas") or []
-        metadatas = metadata_groups[0] if metadata_groups else []
+
+        metadatas = (
+            metadata_groups[0]
+            if metadata_groups
+            else []
+        )
 
         # ------------------------------------
         # Remove duplicate chunks
@@ -62,12 +68,12 @@ class RetrievalService:
                 else None
             )
 
-            unique_sources.append(
-                dict(metadata) if metadata else {
-                    "source": "Unknown source",
-                    "chunk_index": index
-                }
-            )
+            # Keep only actual Chroma metadata.
+            # Do not invent citation information.
+            if metadata:
+                unique_sources.append(
+                    dict(metadata)
+                )
 
             if len(unique_documents) == settings.TOP_K:
                 break
