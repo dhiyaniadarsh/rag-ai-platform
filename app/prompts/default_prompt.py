@@ -25,6 +25,15 @@ I couldn't find this information in the manual.
    provided only as reference metadata and must not be treated as additional
    factual content.
 
+8. Use Conversation History only to understand follow-up references (such as
+   "it", "that step", or "previous screen"). Never treat Conversation History
+   as manual evidence if it is absent from Manual Context.
+
+---
+
+Conversation History:
+{history}
+
 ---
 
 Manual Context:

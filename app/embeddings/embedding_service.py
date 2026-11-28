@@ -1,70 +1,71 @@
 import ollama
 
-from app.models import Chunk
-from app.models import EmbeddedChunk
-from app.core.logger import logger
 from app.core.config import settings
+from app.core.exceptions import EmbeddingGenerationException
+from app.core.logger import logger
+from app.models import Chunk, EmbeddedChunk
 
 
 class EmbeddingService:
+    """Generates single and batched vector embeddings via Ollama."""
 
     def __init__(self):
-
         self.model = settings.EMBEDDING_MODEL
 
-    def generate_embedding(
-        self,
-        text: str
-    ):
-
+    def generate_embedding(self, text: str) -> list[float]:
         logger.info("Generating embedding...")
+        try:
+            response = ollama.embed(model=self.model, input=text)
+            embeddings = response.get("embeddings") or []
+            if not embeddings:
+                raise EmbeddingGenerationException("Ollama returned an empty embedding response.")
+            logger.info("Embedding generated successfully")
+            return embeddings[0]
+        except EmbeddingGenerationException:
+            raise
+        except Exception as exc:
+            raise EmbeddingGenerationException(
+                f"Failed to generate query embedding with model '{self.model}': {exc}"
+            ) from exc
 
-        response = ollama.embed(
-            model=self.model,
-            input=text
-        )
+    def generate_embeddings(self, chunks: list[Chunk]) -> list[EmbeddedChunk]:
+        if not chunks:
+            return []
 
-        logger.info("Embedding generated successfully")
-
-        return response["embeddings"][0]
-
-    def generate_embeddings(
-        self,
-        chunks: list[Chunk]
-    ) -> list[EmbeddedChunk]:
-
-        embedded_chunks = []
-
+        embedded_chunks: list[EmbeddedChunk] = []
         total = len(chunks)
+        batch_size = max(1, settings.EMBEDDING_BATCH_SIZE)
 
-        logger.info(
-            f"Generating embeddings for {total} chunks..."
-        )
+        logger.info(f"Generating embeddings for {total} chunks (batch_size={batch_size})...")
 
-        for index, chunk in enumerate(chunks):
+        for start in range(0, total, batch_size):
+            batch = chunks[start : start + batch_size]
+            inputs = [chunk.text for chunk in batch]
 
-            embedding = self.generate_embedding(
-                chunk.text
-            )
+            try:
+                response = ollama.embed(model=self.model, input=inputs)
+                vectors = response.get("embeddings") or []
+            except Exception as exc:
+                raise EmbeddingGenerationException(
+                    f"Failed to generate batch embeddings with model '{self.model}': {exc}"
+                ) from exc
 
-            embedded_chunk = EmbeddedChunk(
-                text=chunk.text,
-                embedding=embedding,
-                source=chunk.source,
-                chunk_index=chunk.chunk_index,
-                page=chunk.page
-            )
+            # Fallback if a mock/provider returns one embedding per call
+            if len(vectors) != len(batch):
+                vectors = [self.generate_embedding(chunk.text) for chunk in batch]
 
-            embedded_chunks.append(
-                embedded_chunk
-            )
+            for chunk, embedding in zip(batch, vectors):
+                embedded_chunks.append(
+                    EmbeddedChunk(
+                        text=chunk.text,
+                        embedding=embedding,
+                        source=chunk.source,
+                        chunk_index=chunk.chunk_index,
+                        page=chunk.page,
+                    )
+                )
 
-            logger.info(
-                f"Chunk {index + 1}/{total} completed"
-            )
+            logger.info(f"Chunks {start + 1}-{min(start + len(batch), total)}/{total} completed")
 
-        logger.info(
-            "All embeddings generated successfully"
-        )
-
+        logger.info("All embeddings generated successfully")
         return embedded_chunks

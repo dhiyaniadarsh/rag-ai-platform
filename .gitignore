@@ -3,13 +3,19 @@ __pycache__/
 *.py[cod]
 *.pyo
 .pytest_cache/
+.pytest-tmp/
+allure-results/
+allure-report/
+.tools/
 
 # Virtual environments
 venv/
 .venv/
 
-# Local documents and generated vector store
+# Local documents, SQLite DB, and generated vector store
 data/manuals/
+data/*.db
+data/*.db-*
 chroma_db/
 
 # Environment and editor files

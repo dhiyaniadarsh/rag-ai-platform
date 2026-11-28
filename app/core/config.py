@@ -1,25 +1,49 @@
+import os
 from pathlib import Path
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+load_dotenv(BASE_DIR / ".env")
+
+
+def _parse_cors_origins(raw: str) -> list[str]:
+    items = [item.strip() for item in raw.split(",") if item.strip()]
+    return items or ["*"]
 
 
 class Settings:
+    """Central application configuration loaded from environment variables."""
 
-    BASE_DIR = Path(__file__).resolve().parent.parent.parent
+    APP_NAME: str = os.getenv("APP_NAME", "Samarth eGov AI")
+    APP_VERSION: str = os.getenv("APP_VERSION", "2.1.0")
 
-    DATA_DIR = BASE_DIR / "data" / "manuals"
+    BASE_DIR: Path = BASE_DIR
+    DATA_DIR: Path = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data" / "manuals")))
+    CHROMA_DIR: Path = Path(os.getenv("CHROMA_DIR", str(BASE_DIR / "chroma_db")))
+    DATABASE_URL: str = os.getenv(
+        "DATABASE_URL",
+        f"sqlite:///{(BASE_DIR / 'data' / 'samarth_ai.db').as_posix()}",
+    )
 
-    CHROMA_DIR = BASE_DIR / "chroma_db"
+    OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    LLM_MODEL: str = os.getenv("LLM_MODEL", "qwen2.5:3b")
+    EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "nomic-embed-text")
+    COLLECTION_NAME: str = os.getenv("COLLECTION_NAME", "samarth_manuals")
 
-    LLM_MODEL = "qwen2.5:3b"
+    CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "1000"))
+    CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "200"))
+    EMBEDDING_BATCH_SIZE: int = int(os.getenv("EMBEDDING_BATCH_SIZE", "16"))
 
-    EMBEDDING_MODEL = "nomic-embed-text"
+    TOP_K: int = int(os.getenv("TOP_K", "4"))
+    FETCH_K: int = int(os.getenv("FETCH_K", "12"))
+    MMR_LAMBDA: float = float(os.getenv("MMR_LAMBDA", "0.65"))
+    MIN_RELEVANCE_SCORE: float = float(os.getenv("MIN_RELEVANCE_SCORE", "0.20"))
 
-    COLLECTION_NAME = "samarth_manuals"
+    MEMORY_WINDOW_TURNS: int = int(os.getenv("MEMORY_WINDOW_TURNS", "6"))
+    MAX_HISTORY_CHARS: int = int(os.getenv("MAX_HISTORY_CHARS", "3000"))
+    MAX_UPLOAD_SIZE_MB: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "25"))
 
-    CHUNK_SIZE = 1000
-
-    CHUNK_OVERLAP = 200
-
-    TOP_K = 3
+    CORS_ORIGINS: list[str] = _parse_cors_origins(os.getenv("CORS_ORIGINS", "*"))
 
 
 settings = Settings()

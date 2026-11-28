@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Samarth eGov AI — Manual Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Conversations and navigation">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">S</div>
+          <div>
+            <div class="brand-title">Samarth eGov AI</div>
+            <div class="brand-sub">Manual RAG Assistant</div>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Close sidebar">✕</button>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="newChatBtn" class="primary-btn full-width">
+          <span>+</span> New Conversation
+        </button>
+        <button id="openDocsBtn" class="secondary-btn full-width">
+          <span>📄</span> Manuals <span id="manualCountBadge" class="pill-badge">0</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section-label">Recent Conversations</div>
+      <nav id="conversationList" class="conversation-list" aria-label="Conversation history"></nav>
+
+      <div class="sidebar-footer">
+        <div id="healthStatus" class="health-pill" title="Backend & Ollama status">
+          <span class="status-dot"></span>
+          <span id="healthText">Checking status...</span>
+        </div>
+        <div id="modelMeta" class="model-meta"></div>
+      </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="main-pane">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openSidebarBtn" class="icon-btn mobile-only" aria-label="Open sidebar">☰</button>
+          <h1 id="activeChatTitle" class="chat-title">New conversation</h1>
+        </div>
+        <div class="topbar-right">
+          <button id="refreshStatusBtn" class="ghost-btn" title="Refresh system status">↻ Status</button>
+        </div>
+      </header>
+
+      <div id="errorBanner" class="error-banner hidden" role="alert">
+        <span id="errorBannerText"></span>
+        <button id="dismissErrorBtn" class="icon-btn" aria-label="Dismiss error">✕</button>
+      </div>
+
+      <section id="messagesContainer" class="messages-container" aria-live="polite">
+        <div id="welcomeState" class="welcome-state">
+          <div class="welcome-badge">Grounded in Local Samarth eGov Manuals</div>
+          <h2>Ask anything about Samarth eGov workflows</h2>
+          <p>
+            Answers are retrieved from your indexed PDF manuals with MMR diversity and
+            page-level citations you can inspect in one click.
+          </p>
+          <div class="starter-grid">
+            <button class="starter-card" data-prompt="How do I import students into the Samarth portal?">
+              <strong>Import Students</strong>
+              <span>Step-by-step steps for importing student records</span>
+            </button>
+            <button class="starter-card" data-prompt="How do I map imported students to programmes?">
+              <strong>Programme Mapping</strong>
+              <span>Map students to academic programmes at the institute</span>
+            </button>
+            <button class="starter-card" data-prompt="What mandatory fields or validations apply during student import?">
+              <strong>Import Validations</strong>
+              <span>Required template columns and common checks</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="messagesList" class="messages-list"></div>
+      </section>
+
+      <footer class="composer-wrap">
+        <form id="chatForm" class="composer-form">
+          <textarea
+            id="questionInput"
+            rows="1"
+            placeholder="Ask a question about a Samarth eGov manual... (Enter to send, Shift+Enter for newline)"
+            aria-label="Ask a question"
+          ></textarea>
+          <div class="composer-controls">
+            <button id="stopBtn" type="button" class="danger-btn hidden">Stop</button>
+            <button id="sendBtn" type="submit" class="primary-btn">Send</button>
+          </div>
+        </form>
+        <div class="composer-hint">
+          Responses are strictly grounded in uploaded manuals. Click any source citation to verify the PDF page.
+        </div>
+      </footer>
+    </main>
+
+    <!-- PDF Citation Preview Drawer -->
+    <aside id="pdfDrawer" class="pdf-drawer hidden" aria-label="Source PDF preview">
+      <div class="drawer-header">
+        <div>
+          <div id="pdfDrawerTitle" class="drawer-title">Source Preview</div>
+          <div id="pdfDrawerMeta" class="drawer-sub"></div>
+        </div>
+        <div class="drawer-actions">
+          <a id="pdfExternalLink" class="ghost-btn" target="_blank" rel="noopener noreferrer">Open Tab ↗</a>
+          <button id="closePdfBtn" class="icon-btn" aria-label="Close PDF preview">✕</button>
+        </div>
+      </div>
+      <div id="pdfSnippetBox" class="pdf-snippet-box hidden"></div>
+      <iframe id="pdfFrame" class="pdf-frame" title="PDF Source Viewer"></iframe>
+    </aside>
+  </div>
+
+  <!-- Documents / Manuals Modal -->
+  <div id="docsModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="docsModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="docsModalTitle">Samarth eGov Manuals</h2>
+          <p class="modal-sub">Upload PDF manuals, track indexing progress, or manage existing knowledge files.</p>
+        </div>
+        <button id="closeDocsBtn" class="icon-btn" aria-label="Close manuals manager">✕</button>
+      </div>
+
+      <div class="upload-zone" id="uploadZone">
+        <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" hidden />
+        <div class="upload-zone-inner">
+          <div>
+            <strong>Upload a PDF manual</strong>
+            <p>Drag &amp; drop a PDF here or choose a file to extract, chunk, and index into ChromaDB.</p>
+          </div>
+          <div class="upload-actions">
+            <button id="chooseFileBtn" type="button" class="primary-btn">Choose PDF</button>
+            <button id="syncAllBtn" type="button" class="secondary-btn">Sync Folder</button>
+          </div>
+        </div>
+        <div id="jobStatusBar" class="job-status hidden"></div>
+      </div>
+
+      <div id="documentsList" class="documents-list"></div>
+    </div>
+  </div>
+
+  <!-- Feedback Note Modal -->
+  <div id="feedbackModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="feedbackModalTitle">Share Feedback</h2>
+        <button id="closeFeedbackBtn" class="icon-btn" aria-label="Close feedback dialog">✕</button>
+      </div>
+      <p class="modal-sub">Tell us what was inaccurate or helpful (optional):</p>
+      <textarea id="feedbackCommentInput" class="feedback-textarea" rows="3" placeholder="Optional note..."></textarea>
+      <div class="modal-footer">
+        <button id="cancelFeedbackBtn" type="button" class="secondary-btn">Cancel</button>
+        <button id="submitFeedbackBtn" type="button" class="primary-btn">Submit</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

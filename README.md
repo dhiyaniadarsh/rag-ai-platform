@@ -1,14 +1,15 @@
 # Samarth eGov AI
 
-A retrieval-augmented generation (RAG) API for answering questions from Samarth eGov manuals. It extracts text from PDF manuals, splits it into chunks, creates embeddings with Ollama, stores them in ChromaDB, and uses the most relevant chunks as context for responses.
+A local-first Retrieval-Augmented Generation (RAG) chatbot and API for answering questions from Samarth eGov manuals. It extracts page-aware text from PDF manuals, splits text into overlapping chunks, creates batched embeddings with Ollama, indexes them in ChromaDB, retrieves diverse context using Maximal Marginal Relevance (MMR), persists conversations in SQLite, streams answers over SSE, and includes a built-in web chatbot UI with one-click PDF citation preview.
 
 ## Stack
 
-- FastAPI for the HTTP API
-- Ollama with `qwen2.5:3b` for chat and `nomic-embed-text` for embeddings
-- ChromaDB for persistent vector search
-- PyMuPDF for PDF text extraction
-- LangChain text splitters for chunking
+- **Backend API:** FastAPI + Uvicorn
+- **LLM & Embeddings:** Ollama (`qwen2.5:3b` for chat, `nomic-embed-text` for embeddings)
+- **Vector Store:** ChromaDB (persistent local index)
+- **Persistence:** SQLite via SQLAlchemy (conversations, messages, feedback, document metadata, ingestion jobs)
+- **PDF Extraction:** PyMuPDF (page-by-page extraction for accurate citations)
+- **Frontend:** Responsive HTML/CSS/JS chatbot served directly by FastAPI (SSE streaming, conversation sidebar, inline PDF preview drawer, manual upload & re-index manager)
 
 ## Prerequisites
 
@@ -26,54 +27,80 @@ ollama pull nomic-embed-text
 
 ```bash
 python -m venv venv
-venv\\Scripts\\activate
-pip install fastapi "uvicorn[standard]" ollama chromadb pymupdf langchain-text-splitters
+venv\Scripts\activate
+pip install fastapi "uvicorn[standard]" ollama chromadb pymupdf sqlalchemy httpx python-dotenv numpy
 ```
 
-Add one or more PDF manuals to `data/manuals/`. The contents of this directory are intentionally local and are not committed.
+Optional: copy `.env.example` to `.env` to customize models, MMR parameters, upload limits, or CORS origins.
 
-## Ingest manuals
+Add one or more PDF manuals to `data/manuals/`, or upload them directly from the web UI after starting the server.
 
-Run the ingestion script to extract, chunk, embed, and index the first PDF found in `data/manuals/`:
+## Ingest Manuals (CLI)
+
+You can still ingest local manuals from `data/manuals/` via CLI:
 
 ```bash
 python -m app.ingest
 ```
 
-The resulting ChromaDB files are stored locally in `chroma_db/`.
+The resulting ChromaDB files are stored locally in `chroma_db/` and document metadata is synced to `data/samarth_ai.db`.
 
-## Run the API
+## Run the Application & Chatbot UI
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-The API is available at `http://127.0.0.1:8000` and interactive documentation is at `http://127.0.0.1:8000/docs`.
+- **Chatbot Web UI:** `http://127.0.0.1:8000`
+- **Interactive API Docs:** `http://127.0.0.1:8000/docs`
+- **Health Checks:** `http://127.0.0.1:8000/health/live` and `http://127.0.0.1:8000/health/ready`
 
-### Ask a question
+## Key API Endpoints
+
+- `POST /api/v1/chat/stream` — SSE token streaming chat with conversation memory & citations
+- `POST /api/v1/chat` (and legacy `POST /chat`) — synchronous chat returning `answer`, `sources`, `conversation_id`, and `message_id`
+- `GET /api/v1/conversations`, `POST /api/v1/conversations`, `GET/PATCH/DELETE /api/v1/conversations/{id}` — conversation history management
+- `POST /api/v1/messages/{id}/feedback` — store thumbs up/down feedback and optional note
+- `GET /api/v1/documents`, `POST /api/v1/documents/upload`, `POST /api/v1/documents/ingest`, `POST /api/v1/documents/{filename}/reingest`, `GET /api/v1/documents/{filename}/file`, `DELETE /api/v1/documents/{filename}` — manual management and PDF serving
+- `GET /api/v1/jobs/{job_id}` — background ingestion job progress
+
+## Run Application Tests and Allure Results
+
+Install the test dependencies once:
+
+```powershell
+venv\Scripts\python.exe -m pip install -r requirements-test.txt
+```
+
+Run the automated application tests and create clean Allure result files:
+
+```powershell
+venv\Scripts\python.exe -m pytest -v --alluredir=allure-results --clean-alluredir
+```
+
+If the Allure command-line tool is installed, render the HTML report with:
+
+```powershell
+.\scripts\allure.ps1 generate allure-results -Clean -Output allure-report
+.\scripts\allure.ps1 open allure-report
+```
+
+### Example API Request
 
 ```bash
-curl -X POST http://127.0.0.1:8000/chat ^
+curl -X POST http://127.0.0.1:8000/api/v1/chat ^
   -H "Content-Type: application/json" ^
   -d "{\"question\": \"How do I import students?\"}"
 ```
 
-Example response:
-
-```json
-{
-  "answer": "..."
-}
-```
-
 ## Configuration
 
-Defaults are defined in `app/core/config.py`:
+Defaults are defined in `app/core/config.py` (and overridable via `.env`):
 
-- chat model: `qwen2.5:3b`
-- embedding model: `nomic-embed-text`
-- chunk size: `1000`
-- chunk overlap: `200`
-- retrieved chunks: `3`
-
-Adjust these values to match your model availability and retrieval needs.
+- `LLM_MODEL`: `qwen2.5:3b`
+- `EMBEDDING_MODEL`: `nomic-embed-text`
+- `CHUNK_SIZE` / `CHUNK_OVERLAP`: `1000` / `200`
+- `EMBEDDING_BATCH_SIZE`: `16`
+- `TOP_K` / `FETCH_K` / `MMR_LAMBDA`: `4` / `12` / `0.65`
+- `MIN_RELEVANCE_SCORE`: `0.20`
+- `MEMORY_WINDOW_TURNS` / `MAX_HISTORY_CHARS`: `6` / `3000`

@@ -1,11 +1,9 @@
-from pathlib import Path
+"""Compatibility shim delegating to ``app.core.config.settings``."""
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+from app.core.config import settings
 
-DATA_DIR = BASE_DIR / "data" / "manuals"
-
-CHROMA_DB_DIR = BASE_DIR / "chroma_db"
-
-LLM_MODEL = "qwen2.5:3b"
-
-EMBEDDING_MODEL = "nomic-embed-text"
+BASE_DIR = settings.BASE_DIR
+DATA_DIR = settings.DATA_DIR
+CHROMA_DB_DIR = settings.CHROMA_DIR
+LLM_MODEL = settings.LLM_MODEL
+EMBEDDING_MODEL = settings.EMBEDDING_MODEL
