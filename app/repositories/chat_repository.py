@@ -57,6 +57,7 @@ def _serialize_document(record: DocumentRecord) -> dict:
     return {
         "id": record.id,
         "filename": record.filename,
+        "file_type": record.file_type,
         "file_hash": record.file_hash,
         "file_size": record.file_size,
         "page_count": record.page_count,
@@ -234,9 +235,11 @@ class ChatRepository:
         page_count: int,
         chunk_count: int,
         status: str,
+        file_type: str | None = None,
         error_message: str | None = None,
         indexed: bool = False,
     ) -> dict:
+        resolved_type = file_type or filename.rsplit(".", 1)[-1].lower()
         with self.session_factory() as session:
             record = session.scalar(
                 select(DocumentRecord).where(DocumentRecord.filename == filename)
@@ -245,6 +248,7 @@ class ChatRepository:
             if record is None:
                 record = DocumentRecord(
                     filename=filename,
+                    file_type=resolved_type,
                     file_hash=file_hash,
                     file_size=file_size,
                     page_count=page_count,
@@ -256,6 +260,7 @@ class ChatRepository:
                 )
                 session.add(record)
             else:
+                record.file_type = resolved_type
                 record.file_hash = file_hash
                 record.file_size = file_size
                 record.page_count = page_count

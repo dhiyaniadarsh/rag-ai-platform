@@ -62,6 +62,10 @@ class EmbeddingService:
                         source=chunk.source,
                         chunk_index=chunk.chunk_index,
                         page=chunk.page,
+                        section=getattr(chunk, "section", None),
+                        file_type=getattr(chunk, "file_type", None),
+                        page_start=getattr(chunk, "page_start", chunk.page),
+                        page_end=getattr(chunk, "page_end", chunk.page),
                     )
                 )
 

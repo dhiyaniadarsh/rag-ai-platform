@@ -1,6 +1,6 @@
 # Samarth eGov AI
 
-A local-first Retrieval-Augmented Generation (RAG) chatbot and API for answering questions from Samarth eGov manuals. It extracts page-aware text from PDF manuals, splits text into overlapping chunks, creates batched embeddings with Ollama, indexes them in ChromaDB, retrieves diverse context using Maximal Marginal Relevance (MMR), persists conversations in SQLite, streams answers over SSE, and includes a built-in web chatbot UI with one-click PDF citation preview.
+A local-first Retrieval-Augmented Generation (RAG) chatbot and API for answering questions from Samarth eGov manuals (`.pdf` and `.docx`). It extracts page- and section-aware text from PDF and Word manuals, splits text into overlapping chunks, creates batched embeddings with Ollama, indexes them in ChromaDB with SHA-256 uniqueness hashing and rich metadata, retrieves diverse context using Maximal Marginal Relevance (MMR), persists conversations in SQLite, streams answers over SSE, and includes a built-in web chatbot UI with one-click PDF/DOCX citation preview.
 
 ## Stack
 
@@ -8,8 +8,8 @@ A local-first Retrieval-Augmented Generation (RAG) chatbot and API for answering
 - **LLM & Embeddings:** Ollama (`qwen2.5:3b` for chat, `nomic-embed-text` for embeddings)
 - **Vector Store:** ChromaDB (persistent local index)
 - **Persistence:** SQLite via SQLAlchemy (conversations, messages, feedback, document metadata, ingestion jobs)
-- **PDF Extraction:** PyMuPDF (page-by-page extraction for accurate citations)
-- **Frontend:** Responsive HTML/CSS/JS chatbot served directly by FastAPI (SSE streaming, conversation sidebar, inline PDF preview drawer, manual upload & re-index manager)
+- **Document Extraction:** PyMuPDF (`.pdf` page-by-page extraction) & `python-docx` (`.docx` section/table/page extraction)
+- **Frontend:** Responsive HTML/CSS/JS chatbot served directly by FastAPI (SSE streaming, conversation sidebar, inline PDF/DOCX preview drawer, manual upload & re-index manager)
 
 ## Prerequisites
 
@@ -28,7 +28,7 @@ ollama pull nomic-embed-text
 ```bash
 python -m venv venv
 venv\Scripts\activate
-pip install fastapi "uvicorn[standard]" ollama chromadb pymupdf sqlalchemy httpx python-dotenv numpy
+pip install fastapi "uvicorn[standard]" ollama chromadb pymupdf python-docx sqlalchemy httpx python-dotenv numpy
 ```
 
 Optional: copy `.env.example` to `.env` to customize models, MMR parameters, upload limits, or CORS origins.

@@ -36,6 +36,7 @@ const els = {
   pdfSnippetBox: document.getElementById("pdfSnippetBox"),
   pdfExternalLink: document.getElementById("pdfExternalLink"),
   pdfFrame: document.getElementById("pdfFrame"),
+  docxPreviewContainer: document.getElementById("docxPreviewContainer"),
   closePdfBtn: document.getElementById("closePdfBtn"),
   docsModal: document.getElementById("docsModal"),
   closeDocsBtn: document.getElementById("closeDocsBtn"),
@@ -335,8 +336,9 @@ function renderSourceChips(container, sources) {
     chip.type = "button";
     chip.className = "source-chip";
     const pageLabel = src.page ? `p. ${src.page}` : `chunk ${src.chunk_index ?? 0}`;
+    const sectionLabel = src.section ? ` • ${src.section}` : "";
     const scoreLabel = src.score != null ? ` · ${Math.round(src.score * 100)}%` : "";
-    chip.innerHTML = `<span>📎 ${escapeHtml(src.source)} (${escapeHtml(pageLabel)})</span><span class="source-score">${escapeHtml(scoreLabel)}</span>`;
+    chip.innerHTML = `<span>📎 ${escapeHtml(src.source)} (${escapeHtml(pageLabel)}${escapeHtml(sectionLabel)})</span><span class="source-score">${escapeHtml(scoreLabel)}</span>`;
     chip.onclick = () => openPdfPreview(src);
     container.appendChild(chip);
   }
@@ -401,24 +403,64 @@ function closeFeedbackModal() {
   els.feedbackModal.classList.add("hidden");
 }
 
-function openPdfPreview(src) {
+async function openPdfPreview(src) {
   const filename = src.source || src.filename;
   if (!filename) return;
   const parsedPage = Number(src.page);
   const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
   const encoded = encodeURIComponent(filename);
-  const url = `/api/v1/documents/${encoded}/file#page=${page}`;
+  const isDocx = filename.toLowerCase().endsWith(".docx");
+
   els.pdfDrawerTitle.textContent = filename;
-  els.pdfDrawerMeta.textContent = src.page ? `Page ${src.page} • Chunk ${src.chunk_index ?? 0}` : `Chunk ${src.chunk_index ?? 0}`;
+  const metaParts = [];
+  if (src.page) metaParts.push(`Page ${src.page}`);
+  if (src.section) metaParts.push(src.section);
+  if (src.chunk_index != null) metaParts.push(`Chunk ${src.chunk_index}`);
+  els.pdfDrawerMeta.textContent = metaParts.join(" • ") || "Manual Preview";
+
   if (src.snippet) {
     els.pdfSnippetBox.textContent = `Excerpt: "${src.snippet}"`;
     els.pdfSnippetBox.classList.remove("hidden");
   } else {
     els.pdfSnippetBox.classList.add("hidden");
   }
-  els.pdfExternalLink.href = url;
-  els.pdfFrame.src = url;
+
   els.pdfDrawer.classList.remove("hidden");
+
+  if (isDocx) {
+    const fileUrl = `/api/v1/documents/${encoded}/file`;
+    els.pdfExternalLink.href = fileUrl;
+    els.pdfFrame.classList.add("hidden");
+    els.pdfFrame.src = "";
+    els.docxPreviewContainer.classList.remove("hidden");
+    els.docxPreviewContainer.innerHTML = '<div class="modal-sub">Loading DOCX preview...</div>';
+    try {
+      const data = await apiJson(`/api/v1/documents/${encoded}/preview`);
+      els.docxPreviewContainer.innerHTML = "";
+      let targetCard = null;
+      for (const item of data.pages || []) {
+        const card = document.createElement("div");
+        const isMatch = item.page === page;
+        card.className = `docx-page-card${isMatch ? " highlighted" : ""}`;
+        const heading = item.section ? `Page ${item.page} — ${item.section}` : `Page ${item.page}`;
+        card.innerHTML = `<div class="docx-page-heading">${escapeHtml(heading)}</div><div class="docx-page-body">${escapeHtml(item.text)}</div>`;
+        els.docxPreviewContainer.appendChild(card);
+        if (isMatch) targetCard = card;
+      }
+      if (targetCard) {
+        targetCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    } catch (err) {
+      els.docxPreviewContainer.innerHTML = `<div class="modal-sub">Could not load preview: ${escapeHtml(err.message)}</div>`;
+    }
+  } else {
+    const url = `/api/v1/documents/${encoded}/file#page=${page}`;
+    els.pdfExternalLink.href = url;
+    els.docxPreviewContainer.classList.add("hidden");
+    els.docxPreviewContainer.innerHTML = "";
+    els.pdfFrame.classList.remove("hidden");
+    els.pdfFrame.src = url;
+  }
 }
 
 function setStreamingUi(active) {
@@ -580,7 +622,7 @@ async function loadDocuments() {
     info.className = "doc-info";
     info.innerHTML = `
       <div class="doc-name">${escapeHtml(doc.filename)}</div>
-      <div class="doc-meta">${formatBytes(doc.file_size)} • ${doc.page_count || 0} pages • ${doc.chunk_count || 0} chunks</div>
+      <div class="doc-meta">${escapeHtml((doc.file_type || "pdf").toUpperCase())} • ${formatBytes(doc.file_size)} • ${doc.page_count || 0} pages • ${doc.chunk_count || 0} chunks</div>
     `;
 
     const controls = document.createElement("div");
@@ -672,6 +714,7 @@ els.dismissErrorBtn.onclick = clearError;
 els.closePdfBtn.onclick = () => {
   els.pdfDrawer.classList.add("hidden");
   els.pdfFrame.src = "";
+  els.docxPreviewContainer.innerHTML = "";
 };
 
 els.openDocsBtn.onclick = openDocsModal;

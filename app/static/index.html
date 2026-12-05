@@ -108,20 +108,21 @@
       </footer>
     </main>
 
-    <!-- PDF Citation Preview Drawer -->
-    <aside id="pdfDrawer" class="pdf-drawer hidden" aria-label="Source PDF preview">
+    <!-- Source Citation Preview Drawer -->
+    <aside id="pdfDrawer" class="pdf-drawer hidden" aria-label="Source citation preview">
       <div class="drawer-header">
         <div>
           <div id="pdfDrawerTitle" class="drawer-title">Source Preview</div>
           <div id="pdfDrawerMeta" class="drawer-sub"></div>
         </div>
         <div class="drawer-actions">
-          <a id="pdfExternalLink" class="ghost-btn" target="_blank" rel="noopener noreferrer">Open Tab ↗</a>
-          <button id="closePdfBtn" class="icon-btn" aria-label="Close PDF preview">✕</button>
+          <a id="pdfExternalLink" class="ghost-btn" target="_blank" rel="noopener noreferrer">Open ↗</a>
+          <button id="closePdfBtn" class="icon-btn" aria-label="Close source preview">✕</button>
         </div>
       </div>
       <div id="pdfSnippetBox" class="pdf-snippet-box hidden"></div>
       <iframe id="pdfFrame" class="pdf-frame" title="PDF Source Viewer"></iframe>
+      <div id="docxPreviewContainer" class="docx-preview hidden"></div>
     </aside>
   </div>
 
@@ -131,20 +132,20 @@
       <div class="modal-header">
         <div>
           <h2 id="docsModalTitle">Samarth eGov Manuals</h2>
-          <p class="modal-sub">Upload PDF manuals, track indexing progress, or manage existing knowledge files.</p>
+          <p class="modal-sub">Upload PDF or DOCX manuals, track indexing progress, or manage existing knowledge files.</p>
         </div>
         <button id="closeDocsBtn" class="icon-btn" aria-label="Close manuals manager">✕</button>
       </div>
 
       <div class="upload-zone" id="uploadZone">
-        <input id="pdfFileInput" type="file" accept=".pdf,application/pdf" hidden />
+        <input id="pdfFileInput" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
         <div class="upload-zone-inner">
           <div>
-            <strong>Upload a PDF manual</strong>
-            <p>Drag &amp; drop a PDF here or choose a file to extract, chunk, and index into ChromaDB.</p>
+            <strong>Upload a PDF or DOCX manual</strong>
+            <p>Drag &amp; drop a PDF/DOCX here or choose a file to extract, chunk, and index into ChromaDB.</p>
           </div>
           <div class="upload-actions">
-            <button id="chooseFileBtn" type="button" class="primary-btn">Choose PDF</button>
+            <button id="chooseFileBtn" type="button" class="primary-btn">Choose File</button>
             <button id="syncAllBtn" type="button" class="secondary-btn">Sync Folder</button>
           </div>
         </div>

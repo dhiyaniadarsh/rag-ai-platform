@@ -33,6 +33,8 @@ class Settings:
     CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "1000"))
     CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "200"))
     EMBEDDING_BATCH_SIZE: int = int(os.getenv("EMBEDDING_BATCH_SIZE", "16"))
+    DOCX_LOGICAL_PAGE_CHARS: int = int(os.getenv("DOCX_LOGICAL_PAGE_CHARS", "2500"))
+    INGESTION_SCHEMA_VERSION: str = os.getenv("INGESTION_SCHEMA_VERSION", "2")
 
     TOP_K: int = int(os.getenv("TOP_K", "4"))
     FETCH_K: int = int(os.getenv("FETCH_K", "12"))

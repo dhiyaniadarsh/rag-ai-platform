@@ -1,9 +1,11 @@
 from email.parser import BytesParser
 from email.policy import default as email_policy
+import io
 import json
 from pathlib import Path
 import re
 
+import docx
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 import httpx
@@ -18,8 +20,10 @@ from app.api.schemas import (
     MessageFeedbackRequest,
 )
 from app.core.config import settings
+from app.core.constants import SUPPORTED_DOCUMENT_EXTENSIONS
 from app.core.exceptions import DocumentValidationError, ResourceNotFoundError
 from app.core.logger import logger
+from app.loaders.document_loader import DocumentLoader
 
 router = APIRouter()
 api_router = APIRouter(prefix="/api/v1")
@@ -27,17 +31,44 @@ api_router = APIRouter(prefix="/api/v1")
 SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 
 
-def _sanitize_pdf_filename(raw_name: str | None) -> str:
+def _sanitize_manual_filename(raw_name: str | None) -> str:
     base = Path(raw_name or "").name.strip()
     cleaned = SAFE_FILENAME_RE.sub("_", base).strip(". ")
     if not cleaned:
         raise DocumentValidationError("Filename is required.")
-    if not cleaned.lower().endswith(".pdf"):
-        raise DocumentValidationError("Only PDF (.pdf) files are supported.")
+    if Path(cleaned).suffix.lower() not in SUPPORTED_DOCUMENT_EXTENSIONS:
+        supported = ", ".join(SUPPORTED_DOCUMENT_EXTENSIONS)
+        raise DocumentValidationError(f"Only {supported} manual files are supported.")
     return cleaned
 
 
-def _extract_uploaded_pdf(content_type: str, body: bytes, fallback_name: str | None) -> tuple[str, bytes]:
+def _validate_manual_payload(filename: str, payload: bytes) -> None:
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if not payload:
+        raise DocumentValidationError("Uploaded manual file is empty.")
+    if len(payload) > max_bytes:
+        raise DocumentValidationError(
+            f"File exceeds maximum upload size of {settings.MAX_UPLOAD_SIZE_MB} MB."
+        )
+
+    ext = Path(filename).suffix.lower()
+    if ext == ".pdf":
+        if not payload.lstrip().startswith(b"%PDF"):
+            raise DocumentValidationError("Uploaded file is not a valid PDF document.")
+    elif ext == ".docx":
+        if not payload.startswith(b"PK"):
+            raise DocumentValidationError("Uploaded file is not a valid DOCX document.")
+        try:
+            docx.Document(io.BytesIO(payload))
+        except Exception as exc:
+            raise DocumentValidationError(f"Invalid DOCX document: {exc}") from exc
+
+
+def _extract_uploaded_manual(
+    content_type: str,
+    body: bytes,
+    fallback_name: str | None,
+) -> tuple[str, bytes]:
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     if not body:
         raise DocumentValidationError("Uploaded file is empty.")
@@ -62,34 +93,26 @@ def _extract_uploaded_pdf(content_type: str, body: bytes, fallback_name: str | N
             filename = part.get_filename()
             if field_name == "file" or filename:
                 payload = part.get_payload(decode=True) or b""
-                safe_name = _sanitize_pdf_filename(filename or fallback_name)
-                if not payload:
-                    raise DocumentValidationError("Uploaded PDF file is empty.")
-                if len(payload) > max_bytes:
-                    raise DocumentValidationError(
-                        f"File exceeds maximum upload size of {settings.MAX_UPLOAD_SIZE_MB} MB."
-                    )
-                if not payload.lstrip().startswith(b"%PDF"):
-                    raise DocumentValidationError("Uploaded file is not a valid PDF document.")
+                safe_name = _sanitize_manual_filename(filename or fallback_name)
+                _validate_manual_payload(safe_name, payload)
                 return safe_name, payload
         raise DocumentValidationError("Missing 'file' field in multipart upload.")
 
-    safe_name = _sanitize_pdf_filename(fallback_name)
-    if not body.lstrip().startswith(b"%PDF"):
-        raise DocumentValidationError("Uploaded file is not a valid PDF document.")
+    safe_name = _sanitize_manual_filename(fallback_name)
+    _validate_manual_payload(safe_name, body)
     return safe_name, body
 
 
 def _run_file_ingestion_job(
     container: ServiceContainer,
-    pdf_path: Path,
+    file_path: Path,
     job_id: str,
     force: bool = False,
 ) -> None:
     try:
-        container.ingestion_service.ingest_file(pdf_path, force=force, job_id=job_id)
+        container.ingestion_service.ingest_file(file_path, force=force, job_id=job_id)
     except Exception as exc:
-        logger.exception(f"Background ingestion failed for {pdf_path.name}: {exc}")
+        logger.exception(f"Background ingestion failed for {file_path.name}: {exc}")
 
 
 def _run_full_ingestion_job(container: ServiceContainer, job_id: str) -> None:
@@ -181,6 +204,7 @@ def api_info(container: ServiceContainer = Depends(get_container)):
         "version": settings.APP_VERSION,
         "llm_model": settings.LLM_MODEL,
         "embedding_model": settings.EMBEDDING_MODEL,
+        "supported_extensions": list(SUPPORTED_DOCUMENT_EXTENSIONS),
         "top_k": settings.TOP_K,
         "mmr_lambda": settings.MMR_LAMBDA,
         "manual_count": len(manuals),
@@ -333,7 +357,7 @@ async def upload_document(
     body = await request.body()
     content_type = request.headers.get("content-type", "")
     fallback_name = request.headers.get("x-filename")
-    safe_name, payload = _extract_uploaded_pdf(content_type, body, fallback_name)
+    safe_name, payload = _extract_uploaded_manual(content_type, body, fallback_name)
 
     settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
     target_path = settings.DATA_DIR / safe_name
@@ -375,7 +399,13 @@ def trigger_full_ingest(
     container: ServiceContainer = Depends(get_container),
 ):
     settings.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    total = len(list(settings.DATA_DIR.glob("*.pdf")))
+    total = len(
+        [
+            p
+            for p in settings.DATA_DIR.iterdir()
+            if p.is_file() and p.suffix.lower() in SUPPORTED_DOCUMENT_EXTENSIONS
+        ]
+    )
     job = container.chat_repository.create_job(filename=None, total_files=total)
 
     if sync:
@@ -399,7 +429,7 @@ def reingest_document(
     sync: bool = False,
     container: ServiceContainer = Depends(get_container),
 ):
-    safe_name = _sanitize_pdf_filename(filename)
+    safe_name = _sanitize_manual_filename(filename)
     target_path = settings.DATA_DIR / safe_name
     if not target_path.exists():
         raise ResourceNotFoundError(f"Manual not found: {safe_name}")
@@ -430,16 +460,47 @@ def reingest_document(
 
 @api_router.get("/documents/{filename}/file", tags=["Documents"])
 def serve_document_file(filename: str):
-    safe_name = _sanitize_pdf_filename(filename)
+    safe_name = _sanitize_manual_filename(filename)
     target_path = (settings.DATA_DIR / safe_name).resolve()
     base_dir = settings.DATA_DIR.resolve()
     if target_path.parent != base_dir or not target_path.exists():
         raise ResourceNotFoundError(f"Manual file not found: {safe_name}")
+
+    ext = target_path.suffix.lower()
+    media_type = (
+        "application/pdf"
+        if ext == ".pdf"
+        else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
     return FileResponse(
         path=target_path,
-        media_type="application/pdf",
+        media_type=media_type,
         headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
     )
+
+
+@api_router.get("/documents/{filename}/preview", tags=["Documents"])
+def preview_document(filename: str):
+    safe_name = _sanitize_manual_filename(filename)
+    target_path = (settings.DATA_DIR / safe_name).resolve()
+    base_dir = settings.DATA_DIR.resolve()
+    if target_path.parent != base_dir or not target_path.exists():
+        raise ResourceNotFoundError(f"Manual file not found: {safe_name}")
+
+    document = DocumentLoader().load(target_path)
+    return {
+        "filename": safe_name,
+        "file_type": document.file_type,
+        "title": document.title or safe_name,
+        "pages": [
+            {
+                "page": item.page,
+                "section": item.section,
+                "text": item.text,
+            }
+            for item in document.pages
+        ],
+    }
 
 
 @api_router.delete("/documents/{filename}", status_code=204, tags=["Documents"])

@@ -56,6 +56,7 @@ class DocumentRecord(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     filename: Mapped[str] = mapped_column(String(500), unique=True, index=True)
+    file_type: Mapped[str] = mapped_column(String(16), default="pdf")
     file_hash: Mapped[str] = mapped_column(String(128))
     file_size: Mapped[int] = mapped_column(Integer, default=0)
     page_count: Mapped[int] = mapped_column(Integer, default=0)

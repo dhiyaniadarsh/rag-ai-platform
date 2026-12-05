@@ -119,6 +119,7 @@ class ChunkManager:
     def split(self, document: Document) -> list[Chunk]:
         chunks: list[Chunk] = []
         chunk_index = 0
+        file_type = getattr(document, "file_type", "pdf")
 
         if document.pages:
             for page_item in document.pages:
@@ -129,6 +130,10 @@ class ChunkManager:
                             source=document.source,
                             chunk_index=chunk_index,
                             page=page_item.page,
+                            section=getattr(page_item, "section", None),
+                            file_type=file_type,
+                            page_start=page_item.page,
+                            page_end=page_item.page,
                         )
                     )
                     chunk_index += 1
@@ -139,6 +144,7 @@ class ChunkManager:
                         text=text,
                         source=document.source,
                         chunk_index=chunk_index,
+                        file_type=file_type,
                     )
                 )
                 chunk_index += 1

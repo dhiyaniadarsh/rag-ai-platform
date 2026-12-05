@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+import hashlib
 import chromadb
 
 from app.core.config import settings
@@ -39,6 +41,25 @@ class ChromaRepository:
             logger.info(f"Duplicate document detected: {file_hash}")
         return exists
 
+    def document_is_current(self, file_hash: str, source: str | None = None) -> bool:
+        """Return True only when the document hash is indexed with the current schema version."""
+        try:
+            where = (
+                {"$and": [{"file_hash": file_hash}, {"source": source}]}
+                if source
+                else {"file_hash": file_hash}
+            )
+            results = self.collection.get(where=where, include=["metadatas"], limit=1)
+        except Exception as exc:
+            raise VectorStoreException(f"Failed to verify document schema: {exc}") from exc
+
+        metadatas = results.get("metadatas") or []
+        if not metadatas or not metadatas[0]:
+            return False
+
+        metadata = metadatas[0]
+        return metadata.get("schema_version") == settings.INGESTION_SCHEMA_VERSION
+
     def get_all_documents(self) -> dict[str, str]:
         """Return mapping of source filename to file hash stored in ChromaDB."""
         try:
@@ -59,7 +80,7 @@ class ChromaRepository:
         return documents
 
     def get_document_stats(self) -> dict[str, dict]:
-        """Return per-source file_hash, chunk_count, and page_count from ChromaDB."""
+        """Return per-source hash, file_type, chunk_count, page_count, and schema metadata."""
         try:
             results = self.collection.get(include=["metadatas"])
         except Exception as exc:
@@ -76,8 +97,11 @@ class ChromaRepository:
                 source,
                 {
                     "file_hash": metadata.get("file_hash", ""),
+                    "file_type": metadata.get("file_type") or source.rsplit(".", 1)[-1].lower(),
                     "chunk_count": 0,
                     "pages": set(),
+                    "indexed_at": metadata.get("indexed_at"),
+                    "schema_version": metadata.get("schema_version"),
                 },
             )
             entry["chunk_count"] += 1
@@ -87,8 +111,11 @@ class ChromaRepository:
         return {
             source: {
                 "file_hash": info["file_hash"],
+                "file_type": info["file_type"],
                 "chunk_count": info["chunk_count"],
                 "page_count": len(info["pages"]),
+                "indexed_at": info["indexed_at"],
+                "schema_version": info["schema_version"],
             }
             for source, info in stats.items()
         }
@@ -122,19 +149,35 @@ class ChromaRepository:
         if not embedded_chunks:
             return
 
-        ids = [f"{file_hash}_{chunk.chunk_index}" for chunk in embedded_chunks]
-        documents = [chunk.text for chunk in embedded_chunks]
-        embeddings = [chunk.embedding for chunk in embedded_chunks]
-
+        indexed_at = datetime.now(timezone.utc).isoformat()
+        ids = []
+        documents = []
+        embeddings = []
         metadatas = []
+
         for chunk in embedded_chunks:
+            source_tag = hashlib.sha1(chunk.source.encode("utf-8")).hexdigest()[:10]
+            ids.append(f"{source_tag}_{file_hash[:16]}_{chunk.chunk_index}")
+            documents.append(chunk.text)
+            embeddings.append(chunk.embedding)
+
+            file_type = chunk.file_type or chunk.source.rsplit(".", 1)[-1].lower()
             metadata = {
                 "source": chunk.source,
+                "file_type": file_type,
                 "chunk_index": chunk.chunk_index,
                 "file_hash": file_hash,
+                "indexed_at": indexed_at,
+                "schema_version": settings.INGESTION_SCHEMA_VERSION,
             }
             if chunk.page is not None:
                 metadata["page"] = chunk.page
+            if chunk.page_start is not None:
+                metadata["page_start"] = chunk.page_start
+            if chunk.page_end is not None:
+                metadata["page_end"] = chunk.page_end
+            if chunk.section:
+                metadata["section"] = chunk.section
             metadatas.append(metadata)
 
         try:

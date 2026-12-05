@@ -64,18 +64,23 @@ class PromptService:
             source_name = source.get("source")
             chunk_index = source.get("chunk_index")
             page = source.get("page")
+            section = source.get("section")
 
             if not source_name:
                 continue
 
+            details = []
+            if section:
+                details.append(f"Section: {section}")
+            if chunk_index is not None:
+                details.append(f"Chunk {chunk_index}")
             if page is not None:
-                formatted_sources.append(
-                    f"{index}. {source_name} (Chunk {chunk_index}, Page {page})"
-                )
+                details.append(f"Page {page}")
+
+            if details:
+                formatted_sources.append(f"{index}. {source_name} ({', '.join(details)})")
             else:
-                formatted_sources.append(
-                    f"{index}. {source_name} (Chunk {chunk_index})"
-                )
+                formatted_sources.append(f"{index}. {source_name}")
 
         if not formatted_sources:
             return "No source metadata available."

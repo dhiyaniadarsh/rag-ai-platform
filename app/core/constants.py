@@ -2,8 +2,6 @@ APP_NAME = "Samarth eGov AI"
 
 API_VERSION = "v1"
 
-SUPPORTED_EXTENSIONS = [
-    ".pdf",
-    ".docx",
-    ".xlsx"
-]
+SUPPORTED_DOCUMENT_EXTENSIONS = (".pdf", ".docx")
+
+SUPPORTED_EXTENSIONS = list(SUPPORTED_DOCUMENT_EXTENSIONS)

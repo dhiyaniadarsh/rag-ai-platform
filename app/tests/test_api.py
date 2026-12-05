@@ -1,3 +1,5 @@
+import io
+import docx
 from fastapi.testclient import TestClient
 
 from app.api.dependencies import get_container
@@ -120,7 +122,8 @@ def _build_test_client(monkeypatch, tmp_path):
     chat_svc.chat_repository = chat_repo
 
     ingest_svc = IngestionService.__new__(IngestionService)
-    ingest_svc.pdf_loader = FakePDFLoader()
+    ingest_svc.document_loader = FakePDFLoader()
+    ingest_svc.pdf_loader = ingest_svc.document_loader
     ingest_svc.chunk_manager = __import__(
         "app.chunking.chunk_manager", fromlist=["ChunkManager"]
     ).ChunkManager()
@@ -247,3 +250,43 @@ def test_document_upload_preview_reingest_and_delete(monkeypatch, tmp_path):
     delete = client.delete("/api/v1/documents/student_manual.pdf")
     assert delete.status_code == 204
     assert client.get("/api/v1/documents").json()["documents"] == []
+
+
+def test_docx_upload_preview_and_delete(monkeypatch, tmp_path):
+    client, _ = _build_test_client(monkeypatch, tmp_path)
+
+    buf = io.BytesIO()
+    doc = docx.Document()
+    doc.add_heading("Role Permissions", level=1)
+    doc.add_paragraph("Assign permission to role from admin panel.")
+    doc.save(buf)
+
+    upload = client.post(
+        "/api/v1/documents/upload?sync=true",
+        files={
+            "file": (
+                "roles.docx",
+                buf.getvalue(),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+    )
+    assert upload.status_code == 202
+    assert upload.json()["status"] == "completed"
+
+    preview = client.get("/api/v1/documents/roles.docx/preview")
+    assert preview.status_code == 200
+    preview_data = preview.json()
+    assert preview_data["file_type"] == "docx"
+    assert preview_data["pages"][0]["section"] == "Role Permissions"
+    assert "Assign permission" in preview_data["pages"][0]["text"]
+
+    served = client.get("/api/v1/documents/roles.docx/file")
+    assert served.status_code == 200
+    assert (
+        served.headers["content-type"]
+        == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+
+    delete = client.delete("/api/v1/documents/roles.docx")
+    assert delete.status_code == 204

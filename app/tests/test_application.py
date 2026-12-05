@@ -1,3 +1,4 @@
+import docx
 import pytest
 
 from app.chunking.chunk_manager import ChunkManager
@@ -5,6 +6,8 @@ from app.core.config import settings
 from app.core.exceptions import DocumentValidationError, PDFNotFoundException
 from app.embeddings import embedding_service
 from app.loaders import pdf_loader
+from app.loaders.document_loader import DocumentLoader
+from app.loaders.docx_loader import DocxLoader
 from app.loaders.pdf_loader import PDFLoader
 from app.models import Chunk, Document, PageContent, RetrievalResult
 from app.services import chat_service, llm_service, retrieval_service
@@ -48,10 +51,9 @@ def test_pdf_loader_reads_pages_and_rejects_missing_or_empty_file(monkeypatch, t
     doc = PDFLoader().load(source)
 
     assert doc == Document("page 1 textpage 3 text", "manual.pdf")
-    assert doc.pages == [
-        PageContent(page=1, text="page 1 text"),
-        PageContent(page=3, text="page 3 text"),
-    ]
+    assert doc.file_type == "pdf"
+    assert [p.page for p in doc.pages] == [1, 3]
+    assert [p.text for p in doc.pages] == ["page 1 text", "page 3 text"]
     assert opened.closed is True
 
     with pytest.raises(PDFNotFoundException):
@@ -63,21 +65,47 @@ def test_pdf_loader_reads_pages_and_rejects_missing_or_empty_file(monkeypatch, t
         PDFLoader().load(source)
 
 
+def test_docx_loader_and_document_loader_extract_sections_and_tables(tmp_path):
+    docx_path = tmp_path / "guide.docx"
+    doc = docx.Document()
+    doc.add_heading("Evaluation Settings", level=1)
+    doc.add_paragraph("Navigate to Academic -> Evaluation.")
+    table = doc.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Field"
+    table.cell(0, 1).text = "Value"
+    table.cell(1, 0).text = "Passing Marks"
+    table.cell(1, 1).text = "40"
+    doc.save(docx_path)
+
+    loaded = DocumentLoader().load(docx_path)
+    assert loaded.file_type == "docx"
+    assert loaded.source == "guide.docx"
+    assert len(loaded.pages) >= 1
+    assert loaded.pages[0].section == "Evaluation Settings"
+    assert "Passing Marks | 40" in loaded.text
+
+    bad_ext = tmp_path / "notes.txt"
+    bad_ext.write_text("hello", encoding="utf-8")
+    with pytest.raises(DocumentValidationError, match="Unsupported manual format"):
+        DocumentLoader().load(bad_ext)
+
+
 def test_chunk_manager_preserves_page_numbers_and_fallback():
     doc = Document(
         text="unused",
-        source="manual.pdf",
+        source="manual.docx",
+        file_type="docx",
         pages=[
-            PageContent(page=1, text="alpha " * 250),
-            PageContent(page=2, text="beta " * 250),
+            PageContent(page=1, text="alpha " * 250, section="Intro"),
+            PageContent(page=2, text="beta " * 250, section="Setup"),
         ],
     )
     chunks = ChunkManager(chunk_size=500, chunk_overlap=50).split(doc)
     assert len(chunks) >= 4
     assert [c.chunk_index for c in chunks] == list(range(len(chunks)))
-    assert any(c.page == 1 for c in chunks)
-    assert any(c.page == 2 for c in chunks)
-    assert all(c.source == "manual.pdf" and c.text for c in chunks)
+    assert any(c.page == 1 and c.section == "Intro" for c in chunks)
+    assert any(c.page == 2 and c.section == "Setup" for c in chunks)
+    assert all(c.source == "manual.docx" and c.file_type == "docx" and c.text for c in chunks)
 
     plain_chunks = ChunkManager(chunk_size=500, chunk_overlap=50).split(
         Document("word " * 400, "plain.pdf")
@@ -147,6 +175,12 @@ def test_prompt_service_formats_history_and_sources():
     assert "Assistant: Open Student Import." in prompt
     assert "Context text" in prompt
     assert "1. a.pdf (Chunk 2, Page 4)" in prompt
+    assert (
+        service._format_sources(
+            [{"source": "b.docx", "section": "Grading", "chunk_index": 0, "page": 2}]
+        )
+        == "1. b.docx (Section: Grading, Chunk 0, Page 2)"
+    )
     assert service._format_sources([{"source": "a.pdf", "chunk_index": 0}]) == "1. a.pdf (Chunk 0)"
     assert service._format_sources([None, {}, {"chunk_index": 1}]) == "No source metadata available."
 

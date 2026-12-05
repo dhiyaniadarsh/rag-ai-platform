@@ -1,5 +1,5 @@
 from pathlib import Path
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -53,4 +53,16 @@ def get_session_factory(database_url: str | None = None) -> sessionmaker:
 def init_db(database_url: str | None = None) -> sessionmaker:
     engine = get_engine(database_url)
     Base.metadata.create_all(bind=engine)
+    if str(engine.url).startswith("sqlite"):
+        with engine.begin() as conn:
+            cols = {
+                row[1]
+                for row in conn.execute(text("PRAGMA table_info(documents)")).fetchall()
+            }
+            if cols and "file_type" not in cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE documents ADD COLUMN file_type VARCHAR(16) NOT NULL DEFAULT 'pdf'"
+                    )
+                )
     return get_session_factory(database_url)
