@@ -528,6 +528,8 @@ async function sendQuestion(question) {
         if (payload.conversation_id) {
           state.activeConversationId = payload.conversation_id;
         }
+      } else if (eventName === "status") {
+        assistantUi.bubble.innerHTML = `<p>${escapeHtml(payload.message || "Working...")}</p>`;
       } else if (eventName === "sources") {
         currentSources = payload.sources || [];
         renderSourceChips(assistantUi.sourcesEl, currentSources);

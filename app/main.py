@@ -48,6 +48,7 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=exc.status_code,
             content={"detail": str(exc), "error_code": exc.error_code},
+            headers=getattr(exc, "headers", None) or None,
         )
 
     @application.exception_handler(Exception)
@@ -75,11 +76,16 @@ def create_app() -> FastAPI:
 
     # Legacy endpoint kept compatible with existing README curl examples
     @application.post("/chat", response_model=ChatResponse, tags=["Chat"])
-    def chat_legacy(
+    async def chat_legacy(
+        http_request: Request,
         request: ChatRequest,
         container: ServiceContainer = Depends(get_container),
     ):
-        return chat_v1(request=request, container=container)
+        return await chat_v1(
+            http_request=http_request,
+            request=request,
+            container=container,
+        )
 
     return application
 

@@ -1,9 +1,12 @@
 import io
 import docx
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.api.dependencies import get_container
 from app.core.config import settings
+from app.core.rate_limit import OllamaConcurrencyLimiter, SlidingWindowRateLimiter
+from app.db.database import get_engine
 from app.main import create_app
 from app.models import PageContent, RetrievalResult
 from app.repositories.chat_repository import ChatRepository
@@ -290,3 +293,74 @@ def test_docx_upload_preview_and_delete(monkeypatch, tmp_path):
 
     delete = client.delete("/api/v1/documents/roles.docx")
     assert delete.status_code == 204
+
+
+def test_sqlite_wal_pragmas_enabled(tmp_path):
+    db_url = f"sqlite:///{(tmp_path / 'wal_check.db').as_posix()}"
+    ChatRepository(database_url=db_url)
+    engine = get_engine(db_url)
+    with engine.connect() as conn:
+        journal = conn.execute(text("PRAGMA journal_mode;")).scalar()
+        busy = conn.execute(text("PRAGMA busy_timeout;")).scalar()
+        sync = conn.execute(text("PRAGMA synchronous;")).scalar()
+        fk = conn.execute(text("PRAGMA foreign_keys;")).scalar()
+
+    assert str(journal).lower() == "wal"
+    assert int(busy) == 5000
+    assert int(sync) == 1  # NORMAL
+    assert int(fk) == 1
+
+
+def test_rate_limit_and_queue_saturation_responses(monkeypatch, tmp_path):
+    client, _ = _build_test_client(monkeypatch, tmp_path)
+    container = client.app.dependency_overrides[get_container]()
+
+    container.rate_limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
+    assert client.post("/api/v1/chat", json={"question": "q1"}).status_code == 200
+    assert client.post("/api/v1/chat", json={"question": "q2"}).status_code == 200
+
+    limited = client.post("/api/v1/chat", json={"question": "q3"})
+    assert limited.status_code == 429
+    assert limited.json()["error_code"] == "rate_limit_exceeded"
+    assert "Retry-After" in limited.headers
+
+    stream_limited = client.post("/api/v1/chat/stream", json={"question": "q4"})
+    assert stream_limited.status_code == 200
+    assert "event: error" in stream_limited.text
+    assert "rate_limit_exceeded" in stream_limited.text
+
+    # Simulate saturated concurrency limiter
+    container.rate_limiter = SlidingWindowRateLimiter(max_requests=50, window_seconds=60)
+    monkeypatch.setattr(settings, "OLLAMA_QUEUE_WAIT_SECONDS", 0.02)
+
+    class AlwaysBusyLimiter(OllamaConcurrencyLimiter):
+        def is_saturated(self) -> bool:
+            return True
+
+        def get_semaphore(self):
+            import asyncio
+            sem = asyncio.Semaphore(1)
+            # Pre-acquire in running loop not needed if we override acquire below
+            return sem
+
+        def slot(self, wait_seconds=None):
+            from contextlib import asynccontextmanager
+            from app.core.exceptions import QueueBusyError
+
+            @asynccontextmanager
+            async def _cm():
+                raise QueueBusyError("Queue busy, please try again shortly.")
+                yield
+
+            return _cm()
+
+    container.ollama_limiter = AlwaysBusyLimiter()
+
+    busy_sync = client.post("/api/v1/chat", json={"question": "q5"})
+    assert busy_sync.status_code == 429
+    assert busy_sync.json()["error_code"] == "queue_busy"
+
+    busy_stream = client.post("/api/v1/chat/stream", json={"question": "q6"})
+    assert busy_stream.status_code == 200
+    assert "Queue busy, retrying..." in busy_stream.text
+    assert "queue_busy" in busy_stream.text

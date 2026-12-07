@@ -1,9 +1,10 @@
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncIterator, Iterator
 import time
 
 from app.core.config import settings
 from app.core.logger import logger
-from app.models import ChatResult
+from app.models import ChatResult, RetrievalResult
 from app.repositories.chat_repository import ChatRepository
 from app.services.llm_service import LLMService
 from app.services.prompt_service import PromptService
@@ -15,8 +16,12 @@ NO_ANSWER_RESPONSE = "I couldn't find this information in the manual."
 class ChatService:
     """Orchestrates grounded retrieval, conversation memory, and LLM generation."""
 
-    def __init__(self, chat_repository: ChatRepository | None = None):
-        self.retrieval_service = RetrievalService()
+    def __init__(
+        self,
+        chat_repository: ChatRepository | None = None,
+        retrieval_service: RetrievalService | None = None,
+    ):
+        self.retrieval_service = retrieval_service or RetrievalService()
         self.prompt_service = PromptService()
         self.llm_service = LLMService()
         self.chat_repository = chat_repository or ChatRepository()
@@ -24,13 +29,221 @@ class ChatService:
     def _build_retrieval_query(self, question: str, history: list[dict]) -> str:
         if not history:
             return question
-        # Append recent user question for short follow-up resolution without diluting keywords
         recent_user = [
             item["content"] for item in history if item.get("role") == "user" and item.get("content")
         ]
         if not recent_user or len(question.split()) > 10:
             return question
         return f"{recent_user[-1]}\n{question}"
+
+    async def _retrieve_async(self, query: str) -> RetrievalResult:
+        if hasattr(self.retrieval_service, "aretrieve_context"):
+            return await self.retrieval_service.aretrieve_context(query)
+        return await asyncio.to_thread(self.retrieval_service.retrieve_context, query)
+
+    async def _generate_async(self, prompt: str) -> str:
+        if hasattr(self.llm_service, "agenerate_response"):
+            return await self.llm_service.agenerate_response(prompt)
+        return await asyncio.to_thread(self.llm_service.generate_response, prompt)
+
+    async def _stream_async(self, prompt: str) -> AsyncIterator[str]:
+        if hasattr(self.llm_service, "astream_response"):
+            async for token in self.llm_service.astream_response(prompt):
+                yield token
+            return
+        for token in self.llm_service.stream_response(prompt):
+            yield token
+            await asyncio.sleep(0)
+
+    def _prepare_sync_chat_state(
+        self,
+        question: str,
+        conversation_id: str | None,
+    ) -> tuple[str | None, list[dict], str | None]:
+        chat_repo = getattr(self, "chat_repository", None)
+        if chat_repo is None:
+            return conversation_id, [], None
+        conversation = chat_repo.ensure_conversation(conversation_id, question)
+        resolved_id = conversation["id"]
+        history = chat_repo.get_recent_messages(
+            resolved_id,
+            limit_messages=settings.MEMORY_WINDOW_TURNS * 2,
+        )
+        user_msg = chat_repo.add_message(
+            conversation_id=resolved_id,
+            role="user",
+            content=question,
+        )
+        return resolved_id, history, user_msg["id"]
+
+    def _save_assistant_message(
+        self,
+        conversation_id: str | None,
+        answer: str,
+        sources: list[dict],
+        latency_ms: int,
+    ) -> str | None:
+        chat_repo = getattr(self, "chat_repository", None)
+        if chat_repo is None or conversation_id is None:
+            return None
+        saved = chat_repo.add_message(
+            conversation_id=conversation_id,
+            role="assistant",
+            content=answer,
+            sources=sources,
+            model=settings.LLM_MODEL,
+            latency_ms=latency_ms,
+        )
+        return saved["id"]
+
+    async def aask(
+        self,
+        question: str,
+        conversation_id: str | None = None,
+    ) -> ChatResult:
+        started = time.perf_counter()
+        logger.info("Starting async chat pipeline...")
+
+        resolved_conversation_id, history, _ = await asyncio.to_thread(
+            self._prepare_sync_chat_state,
+            question,
+            conversation_id,
+        )
+
+        retrieval_query = self._build_retrieval_query(question, history)
+        retrieval_result = await self._retrieve_async(retrieval_query)
+
+        if not retrieval_result.context.strip():
+            answer = NO_ANSWER_RESPONSE
+            sources: list[dict] = []
+        else:
+            prompt = self._build_prompt_with_optional_history(
+                question=question,
+                context=retrieval_result.context,
+                sources=retrieval_result.sources,
+                history=history,
+            )
+            answer = await self._generate_async(prompt)
+            sources = retrieval_result.sources
+
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        message_id = await asyncio.to_thread(
+            self._save_assistant_message,
+            resolved_conversation_id,
+            answer,
+            sources,
+            latency_ms,
+        )
+
+        logger.info("Async chat pipeline completed.")
+        return ChatResult(
+            answer=answer,
+            sources=sources,
+            conversation_id=resolved_conversation_id,
+            message_id=message_id,
+            model=settings.LLM_MODEL,
+            latency_ms=latency_ms,
+        )
+
+    async def astream_ask(
+        self,
+        question: str,
+        conversation_id: str | None = None,
+    ) -> AsyncIterator[dict]:
+        started = time.perf_counter()
+        resolved_conversation_id, history, user_message_id = await asyncio.to_thread(
+            self._prepare_sync_chat_state,
+            question,
+            conversation_id,
+        )
+
+        yield {
+            "event": "start",
+            "data": {
+                "conversation_id": resolved_conversation_id,
+                "user_message_id": user_message_id,
+                "model": settings.LLM_MODEL,
+            },
+        }
+
+        retrieval_query = self._build_retrieval_query(question, history)
+        retrieval_result = await self._retrieve_async(retrieval_query)
+
+        if not retrieval_result.context.strip():
+            yield {"event": "sources", "data": {"sources": []}}
+            yield {"event": "delta", "data": {"text": NO_ANSWER_RESPONSE}}
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            message_id = await asyncio.to_thread(
+                self._save_assistant_message,
+                resolved_conversation_id,
+                NO_ANSWER_RESPONSE,
+                [],
+                latency_ms,
+            )
+            yield {
+                "event": "done",
+                "data": {
+                    "conversation_id": resolved_conversation_id,
+                    "message_id": message_id,
+                    "answer": NO_ANSWER_RESPONSE,
+                    "sources": [],
+                    "model": settings.LLM_MODEL,
+                    "latency_ms": latency_ms,
+                },
+            }
+            return
+
+        yield {"event": "sources", "data": {"sources": retrieval_result.sources}}
+        prompt = self._build_prompt_with_optional_history(
+            question=question,
+            context=retrieval_result.context,
+            sources=retrieval_result.sources,
+            history=history,
+        )
+
+        chunks: list[str] = []
+        completed = False
+        try:
+            async for token in self._stream_async(prompt):
+                chunks.append(token)
+                yield {"event": "delta", "data": {"text": token}}
+            completed = True
+        finally:
+            full_answer = "".join(chunks).strip()
+            if full_answer and resolved_conversation_id is not None:
+                latency_ms = int((time.perf_counter() - started) * 1000)
+                message_id = await asyncio.to_thread(
+                    self._save_assistant_message,
+                    resolved_conversation_id,
+                    full_answer if completed else f"{full_answer}\n\n_(stopped)_",
+                    retrieval_result.sources,
+                    latency_ms,
+                )
+                if completed:
+                    yield {
+                        "event": "done",
+                        "data": {
+                            "conversation_id": resolved_conversation_id,
+                            "message_id": message_id,
+                            "answer": full_answer,
+                            "sources": retrieval_result.sources,
+                            "model": settings.LLM_MODEL,
+                            "latency_ms": latency_ms,
+                        },
+                    }
+            elif completed:
+                latency_ms = int((time.perf_counter() - started) * 1000)
+                yield {
+                    "event": "done",
+                    "data": {
+                        "conversation_id": resolved_conversation_id,
+                        "message_id": None,
+                        "answer": full_answer,
+                        "sources": retrieval_result.sources,
+                        "model": settings.LLM_MODEL,
+                        "latency_ms": latency_ms,
+                    },
+                }
 
     def ask(
         self,
@@ -40,22 +253,10 @@ class ChatService:
         started = time.perf_counter()
         logger.info("Starting chat pipeline...")
 
-        chat_repo = getattr(self, "chat_repository", None)
-        resolved_conversation_id = conversation_id
-        history: list[dict] = []
-
-        if chat_repo is not None:
-            conversation = chat_repo.ensure_conversation(conversation_id, question)
-            resolved_conversation_id = conversation["id"]
-            history = chat_repo.get_recent_messages(
-                resolved_conversation_id,
-                limit_messages=settings.MEMORY_WINDOW_TURNS * 2,
-            )
-            chat_repo.add_message(
-                conversation_id=resolved_conversation_id,
-                role="user",
-                content=question,
-            )
+        resolved_conversation_id, history, _ = self._prepare_sync_chat_state(
+            question,
+            conversation_id,
+        )
 
         retrieval_query = self._build_retrieval_query(question, history)
         retrieval_result = self.retrieval_service.retrieve_context(retrieval_query)
@@ -74,17 +275,12 @@ class ChatService:
             sources = retrieval_result.sources
 
         latency_ms = int((time.perf_counter() - started) * 1000)
-        message_id = None
-        if chat_repo is not None and resolved_conversation_id is not None:
-            saved = chat_repo.add_message(
-                conversation_id=resolved_conversation_id,
-                role="assistant",
-                content=answer,
-                sources=sources,
-                model=settings.LLM_MODEL,
-                latency_ms=latency_ms,
-            )
-            message_id = saved["id"]
+        message_id = self._save_assistant_message(
+            resolved_conversation_id,
+            answer,
+            sources,
+            latency_ms,
+        )
 
         logger.info("Chat pipeline completed.")
         return ChatResult(
@@ -102,24 +298,10 @@ class ChatService:
         conversation_id: str | None = None,
     ) -> Iterator[dict]:
         started = time.perf_counter()
-        chat_repo = getattr(self, "chat_repository", None)
-        resolved_conversation_id = conversation_id
-        history: list[dict] = []
-        user_message_id = None
-
-        if chat_repo is not None:
-            conversation = chat_repo.ensure_conversation(conversation_id, question)
-            resolved_conversation_id = conversation["id"]
-            history = chat_repo.get_recent_messages(
-                resolved_conversation_id,
-                limit_messages=settings.MEMORY_WINDOW_TURNS * 2,
-            )
-            user_msg = chat_repo.add_message(
-                conversation_id=resolved_conversation_id,
-                role="user",
-                content=question,
-            )
-            user_message_id = user_msg["id"]
+        resolved_conversation_id, history, user_message_id = self._prepare_sync_chat_state(
+            question,
+            conversation_id,
+        )
 
         yield {
             "event": "start",
@@ -137,17 +319,12 @@ class ChatService:
             yield {"event": "sources", "data": {"sources": []}}
             yield {"event": "delta", "data": {"text": NO_ANSWER_RESPONSE}}
             latency_ms = int((time.perf_counter() - started) * 1000)
-            message_id = None
-            if chat_repo is not None and resolved_conversation_id is not None:
-                saved = chat_repo.add_message(
-                    conversation_id=resolved_conversation_id,
-                    role="assistant",
-                    content=NO_ANSWER_RESPONSE,
-                    sources=[],
-                    model=settings.LLM_MODEL,
-                    latency_ms=latency_ms,
-                )
-                message_id = saved["id"]
+            message_id = self._save_assistant_message(
+                resolved_conversation_id,
+                NO_ANSWER_RESPONSE,
+                [],
+                latency_ms,
+            )
             yield {
                 "event": "done",
                 "data": {
@@ -178,22 +355,20 @@ class ChatService:
             completed = True
         finally:
             full_answer = "".join(chunks).strip()
-            if full_answer and chat_repo is not None and resolved_conversation_id is not None:
+            if full_answer and resolved_conversation_id is not None:
                 latency_ms = int((time.perf_counter() - started) * 1000)
-                saved = chat_repo.add_message(
-                    conversation_id=resolved_conversation_id,
-                    role="assistant",
-                    content=full_answer if completed else f"{full_answer}\n\n_(stopped)_",
-                    sources=retrieval_result.sources,
-                    model=settings.LLM_MODEL,
-                    latency_ms=latency_ms,
+                message_id = self._save_assistant_message(
+                    resolved_conversation_id,
+                    full_answer if completed else f"{full_answer}\n\n_(stopped)_",
+                    retrieval_result.sources,
+                    latency_ms,
                 )
                 if completed:
                     yield {
                         "event": "done",
                         "data": {
                             "conversation_id": resolved_conversation_id,
-                            "message_id": saved["id"],
+                            "message_id": message_id,
                             "answer": full_answer,
                             "sources": retrieval_result.sources,
                             "model": settings.LLM_MODEL,
@@ -229,7 +404,6 @@ class ChatService:
                 history=history,
             )
         except TypeError:
-            # Preserves compatibility with simplified PromptService test doubles
             return self.prompt_service.build_prompt(
                 question=question,
                 context=context,

@@ -16,10 +16,17 @@ class ChromaRepository:
             settings.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
             self.client = chromadb.PersistentClient(path=str(settings.CHROMA_DIR))
             self.collection = self.client.get_or_create_collection(
-                name=settings.COLLECTION_NAME
+                name=settings.COLLECTION_NAME,
+                metadata={"hnsw:space": "cosine"},
             )
+            self._documents_cache: dict[str, str] | None = None
+            self._stats_cache: dict[str, dict] | None = None
         except Exception as exc:
             raise VectorStoreException(f"Failed to initialize ChromaDB: {exc}") from exc
+
+    def invalidate_cache(self) -> None:
+        self._documents_cache = None
+        self._stats_cache = None
 
     def ping(self) -> int:
         try:
@@ -62,6 +69,9 @@ class ChromaRepository:
 
     def get_all_documents(self) -> dict[str, str]:
         """Return mapping of source filename to file hash stored in ChromaDB."""
+        if self._documents_cache is not None:
+            return dict(self._documents_cache)
+
         try:
             results = self.collection.get(include=["metadatas"])
         except Exception as exc:
@@ -76,11 +86,15 @@ class ChromaRepository:
             if source and file_hash:
                 documents[source] = file_hash
 
+        self._documents_cache = documents
         logger.info(f"Found {len(documents)} document(s) in ChromaDB.")
-        return documents
+        return dict(documents)
 
     def get_document_stats(self) -> dict[str, dict]:
         """Return per-source hash, file_type, chunk_count, page_count, and schema metadata."""
+        if self._stats_cache is not None:
+            return {k: dict(v) for k, v in self._stats_cache.items()}
+
         try:
             results = self.collection.get(include=["metadatas"])
         except Exception as exc:
@@ -108,7 +122,7 @@ class ChromaRepository:
             if metadata.get("page") is not None:
                 entry["pages"].add(metadata["page"])
 
-        return {
+        computed = {
             source: {
                 "file_hash": info["file_hash"],
                 "file_type": info["file_type"],
@@ -119,29 +133,24 @@ class ChromaRepository:
             }
             for source, info in stats.items()
         }
+        self._stats_cache = computed
+        return {k: dict(v) for k, v in computed.items()}
 
     def delete_document(self, file_hash: str) -> None:
         """Delete all chunks belonging to a document identified by its file hash."""
         try:
-            results = self.collection.get(where={"file_hash": file_hash})
-            ids = results.get("ids") or []
-            if not ids:
-                logger.info(f"No chunks found for file hash: {file_hash}")
-                return
-            self.collection.delete(ids=ids)
-            logger.info(f"Deleted {len(ids)} chunks for file hash: {file_hash}")
+            self.collection.delete(where={"file_hash": file_hash})
+            self.invalidate_cache()
+            logger.info(f"Deleted chunks for file hash: {file_hash}")
         except Exception as exc:
             raise VectorStoreException(f"Failed to delete document vectors: {exc}") from exc
 
     def delete_document_by_source(self, source: str) -> None:
         """Delete all chunks belonging to a source filename."""
         try:
-            results = self.collection.get(where={"source": source})
-            ids = results.get("ids") or []
-            if not ids:
-                return
-            self.collection.delete(ids=ids)
-            logger.info(f"Deleted {len(ids)} chunks for source: {source}")
+            self.collection.delete(where={"source": source})
+            self.invalidate_cache()
+            logger.info(f"Deleted chunks for source: {source}")
         except Exception as exc:
             raise VectorStoreException(f"Failed to delete vectors for '{source}': {exc}") from exc
 
@@ -187,6 +196,7 @@ class ChromaRepository:
                 embeddings=embeddings,
                 metadatas=metadatas,
             )
+            self.invalidate_cache()
         except Exception as exc:
             raise VectorStoreException(f"Failed to store chunks in ChromaDB: {exc}") from exc
 
@@ -208,7 +218,7 @@ class ChromaRepository:
                     "distances": [[]],
                 }
 
-            requested = fetch_k if fetch_k is not None else max(top_k * 2, settings.FETCH_K)
+            requested = fetch_k if fetch_k is not None else top_k
             n_results = min(max(1, requested), total)
 
             return self.collection.query(

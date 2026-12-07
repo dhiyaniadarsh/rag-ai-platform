@@ -1,5 +1,5 @@
 from pathlib import Path
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -10,11 +10,23 @@ class Base(DeclarativeBase):
     """Base SQLAlchemy ORM class."""
 
 
+def _configure_sqlite_connection(dbapi_connection, _connection_record) -> None:
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA journal_mode=WAL;")
+        cursor.execute("PRAGMA busy_timeout=5000;")
+        cursor.execute("PRAGMA synchronous=NORMAL;")
+        cursor.execute("PRAGMA foreign_keys=ON;")
+    finally:
+        cursor.close()
+
+
 def _build_engine(database_url: str | None = None):
     url = database_url or settings.DATABASE_URL
     connect_args = {}
     kwargs = {"future": True}
-    if url.startswith("sqlite"):
+    is_sqlite = url.startswith("sqlite")
+    if is_sqlite:
         connect_args["check_same_thread"] = False
         kwargs["poolclass"] = NullPool
         if url.startswith("sqlite:///"):
@@ -23,7 +35,10 @@ def _build_engine(database_url: str | None = None):
                 db_path = settings.BASE_DIR / db_path
             db_path.parent.mkdir(parents=True, exist_ok=True)
             url = f"sqlite:///{db_path.as_posix()}"
-    return create_engine(url, connect_args=connect_args, **kwargs)
+    engine = create_engine(url, connect_args=connect_args, **kwargs)
+    if is_sqlite:
+        event.listen(engine, "connect", _configure_sqlite_connection)
+    return engine
 
 
 _engines: dict[str, object] = {}

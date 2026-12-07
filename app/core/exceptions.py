@@ -4,12 +4,19 @@ class AppException(Exception):
     status_code: int = 500
     error_code: str = "internal_error"
 
-    def __init__(self, message: str, status_code: int | None = None, error_code: str | None = None):
+    def __init__(
+        self,
+        message: str,
+        status_code: int | None = None,
+        error_code: str | None = None,
+        headers: dict[str, str] | None = None,
+    ):
         super().__init__(message)
         if status_code is not None:
             self.status_code = status_code
         if error_code is not None:
             self.error_code = error_code
+        self.headers = headers or {}
 
 
 class DocumentValidationError(AppException):
@@ -55,3 +62,17 @@ class LLMException(ServiceUnavailableError):
     """Raised when LLM generation fails."""
 
     error_code = "llm_failed"
+
+
+class RateLimitExceededError(AppException):
+    """Raised when a caller exceeds the configured request rate limit."""
+
+    status_code = 429
+    error_code = "rate_limit_exceeded"
+
+
+class QueueBusyError(AppException):
+    """Raised when Ollama concurrency slots remain saturated beyond wait timeout."""
+
+    status_code = 429
+    error_code = "queue_busy"

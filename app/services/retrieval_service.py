@@ -1,3 +1,4 @@
+import asyncio
 import numpy as np
 
 from app.core.config import settings
@@ -7,20 +8,12 @@ from app.models import RetrievalResult
 from app.repositories.chroma_repository import ChromaRepository
 
 
-def _cosine_similarity(vec_a: np.ndarray, vec_b: np.ndarray) -> float:
-    norm_a = np.linalg.norm(vec_a)
-    norm_b = np.linalg.norm(vec_b)
-    if norm_a == 0.0 or norm_b == 0.0:
-        return 0.0
-    return float(np.dot(vec_a, vec_b) / (norm_a * norm_b))
-
-
 class RetrievalService:
     """Retrieves diverse, relevance-filtered context chunks using MMR."""
 
-    def __init__(self):
+    def __init__(self, repository: ChromaRepository | None = None):
         self.embedding_service = EmbeddingService()
-        self.repository = ChromaRepository()
+        self.repository = repository or ChromaRepository()
 
     def retrieve_context(
         self,
@@ -30,10 +23,9 @@ class RetrievalService:
         lambda_mult: float | None = None,
         min_score: float | None = None,
     ) -> RetrievalResult:
-        resolved_top_k = top_k if top_k is not None else settings.TOP_K
-        resolved_fetch_k = fetch_k if fetch_k is not None else max(resolved_top_k, settings.FETCH_K)
-        resolved_lambda = lambda_mult if lambda_mult is not None else settings.MMR_LAMBDA
-        resolved_min_score = min_score if min_score is not None else settings.MIN_RELEVANCE_SCORE
+        resolved_top_k, resolved_fetch_k, resolved_lambda, resolved_min_score = (
+            self._resolve_params(top_k, fetch_k, lambda_mult, min_score)
+        )
 
         logger.info("Generating query embedding...")
         query_embedding = self.embedding_service.generate_embedding(question)
@@ -41,9 +33,77 @@ class RetrievalService:
         logger.info("Searching similar chunks...")
         results = self.repository.similarity_search(
             query_embedding=query_embedding,
-            top_k=resolved_fetch_k,
+            top_k=resolved_top_k,
+            fetch_k=resolved_fetch_k,
         )
 
+        return self._finalize_results(
+            query_embedding=query_embedding,
+            results=results,
+            top_k=resolved_top_k,
+            lambda_mult=resolved_lambda,
+            min_score=resolved_min_score,
+        )
+
+    async def aretrieve_context(
+        self,
+        question: str,
+        top_k: int | None = None,
+        fetch_k: int | None = None,
+        lambda_mult: float | None = None,
+        min_score: float | None = None,
+    ) -> RetrievalResult:
+        resolved_top_k, resolved_fetch_k, resolved_lambda, resolved_min_score = (
+            self._resolve_params(top_k, fetch_k, lambda_mult, min_score)
+        )
+
+        logger.info("Generating query embedding...")
+        if hasattr(self.embedding_service, "agenerate_embedding"):
+            query_embedding = await self.embedding_service.agenerate_embedding(question)
+        else:
+            query_embedding = await asyncio.to_thread(
+                self.embedding_service.generate_embedding,
+                question,
+            )
+
+        logger.info("Searching similar chunks...")
+        results = await asyncio.to_thread(
+            self.repository.similarity_search,
+            query_embedding=query_embedding,
+            top_k=resolved_top_k,
+            fetch_k=resolved_fetch_k,
+        )
+
+        return await asyncio.to_thread(
+            self._finalize_results,
+            query_embedding,
+            results,
+            resolved_top_k,
+            resolved_lambda,
+            resolved_min_score,
+        )
+
+    def _resolve_params(
+        self,
+        top_k: int | None,
+        fetch_k: int | None,
+        lambda_mult: float | None,
+        min_score: float | None,
+    ) -> tuple[int, int, float, float]:
+        resolved_top_k = top_k if top_k is not None else settings.TOP_K
+        resolved_fetch_k = fetch_k if fetch_k is not None else max(resolved_top_k, settings.FETCH_K)
+        resolved_lambda = lambda_mult if lambda_mult is not None else settings.MMR_LAMBDA
+        resolved_min_score = min_score if min_score is not None else settings.MIN_RELEVANCE_SCORE
+        return resolved_top_k, resolved_fetch_k, resolved_lambda, resolved_min_score
+
+    def _finalize_results(
+        self,
+        query_embedding: list[float],
+        results: dict,
+        top_k: int,
+        lambda_mult: float,
+        min_score: float,
+    ) -> RetrievalResult:
         doc_groups = results.get("documents") or []
         documents = doc_groups[0] if doc_groups else []
         if not documents:
@@ -76,9 +136,9 @@ class RetrievalService:
         selected = self._select_mmr(
             query_embedding=query_embedding,
             candidates=candidates,
-            top_k=resolved_top_k,
-            lambda_mult=resolved_lambda,
-            min_score=resolved_min_score,
+            top_k=top_k,
+            lambda_mult=lambda_mult,
+            min_score=min_score,
         )
 
         unique_documents = [item["text"] for item in selected]
@@ -107,41 +167,56 @@ class RetrievalService:
         lambda_mult: float,
         min_score: float,
     ) -> list[dict]:
+        if not candidates or top_k <= 0:
+            return []
+
         has_embeddings = all(item["embedding"] is not None for item in candidates)
         if not has_embeddings:
             return candidates[:top_k]
 
-        query_vec = np.asarray(query_embedding, dtype=np.float32)
-        scored = []
-        for item in candidates:
-            doc_vec = np.asarray(item["embedding"], dtype=np.float32)
-            score = _cosine_similarity(query_vec, doc_vec)
-            if score >= min_score:
-                scored.append({**item, "vec": doc_vec, "score": score})
+        query_vec = np.asarray(query_embedding, dtype=np.float64)
+        q_norm = np.linalg.norm(query_vec)
+        if q_norm > 0.0:
+            query_vec = query_vec / q_norm
+        else:
+            query_vec = np.zeros_like(query_vec)
 
-        if not scored:
+        mat = np.asarray([item["embedding"] for item in candidates], dtype=np.float64)
+        norms = np.linalg.norm(mat, axis=1, keepdims=True)
+        safe_norms = np.where(norms == 0.0, 1.0, norms)
+        norm_mat = np.where(norms == 0.0, 0.0, mat / safe_norms)
+
+        relevances = norm_mat @ query_vec
+        keep_indices = np.flatnonzero(relevances >= min_score)
+        if keep_indices.size == 0:
             logger.info("No chunks exceeded minimum relevance threshold.")
             return []
 
-        selected: list[dict] = []
-        remaining = list(scored)
+        kept_mat = norm_mat[keep_indices]
+        kept_rel = relevances[keep_indices]
+        pairwise_sim = kept_mat @ kept_mat.T
 
-        while remaining and len(selected) < top_k:
-            if not selected:
-                best = max(remaining, key=lambda x: x["score"])
-            else:
-                best = max(
-                    remaining,
-                    key=lambda candidate: (
-                        lambda_mult * candidate["score"]
-                        - (1.0 - lambda_mult)
-                        * max(
-                            _cosine_similarity(candidate["vec"], picked["vec"])
-                            for picked in selected
-                        )
-                    ),
-                )
-            selected.append(best)
-            remaining.remove(best)
+        count = min(top_k, len(keep_indices))
+        selected_positions: list[int] = []
+        selected_mask = np.zeros(len(keep_indices), dtype=bool)
 
-        return selected
+        first_pos = int(np.argmax(kept_rel))
+        selected_positions.append(first_pos)
+        selected_mask[first_pos] = True
+        max_sim_to_selected = pairwise_sim[:, first_pos].copy()
+
+        while len(selected_positions) < count:
+            mmr_scores = lambda_mult * kept_rel - (1.0 - lambda_mult) * max_sim_to_selected
+            mmr_scores = np.where(selected_mask, -np.inf, mmr_scores)
+            best_pos = int(np.argmax(mmr_scores))
+            selected_positions.append(best_pos)
+            selected_mask[best_pos] = True
+            max_sim_to_selected = np.maximum(max_sim_to_selected, pairwise_sim[:, best_pos])
+
+        return [
+            {
+                **candidates[int(keep_indices[pos])],
+                "score": float(kept_rel[pos]),
+            }
+            for pos in selected_positions
+        ]

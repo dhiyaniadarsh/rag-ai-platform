@@ -26,9 +26,15 @@ class Settings:
     )
 
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    OLLAMA_TIMEOUT_SECONDS: float = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
+    OLLAMA_EMBED_TIMEOUT_SECONDS: float = float(os.getenv("OLLAMA_EMBED_TIMEOUT_SECONDS", "30"))
+    OLLAMA_MAX_CONCURRENT: int = int(os.getenv("OLLAMA_MAX_CONCURRENT", "4"))
+    OLLAMA_QUEUE_WAIT_SECONDS: float = float(os.getenv("OLLAMA_QUEUE_WAIT_SECONDS", "15"))
+    RATE_LIMIT_REQUESTS: int = int(os.getenv("RATE_LIMIT_REQUESTS", "20"))
+    RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
     LLM_MODEL: str = os.getenv("LLM_MODEL", "qwen2.5:3b")
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "nomic-embed-text")
-    COLLECTION_NAME: str = os.getenv("COLLECTION_NAME", "samarth_manuals")
+    COLLECTION_NAME: str = os.getenv("COLLECTION_NAME", "samarth_manuals_cosine")
 
     CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "1000"))
     CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "200"))

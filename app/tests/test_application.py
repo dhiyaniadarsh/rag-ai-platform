@@ -1,15 +1,27 @@
+import asyncio
+import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import docx
+import httpx
+import numpy as np
 import pytest
 
 from app.chunking.chunk_manager import ChunkManager
 from app.core.config import settings
-from app.core.exceptions import DocumentValidationError, PDFNotFoundException
+from app.core.exceptions import (
+    DocumentValidationError,
+    EmbeddingGenerationException,
+    LLMException,
+    PDFNotFoundException,
+)
 from app.embeddings import embedding_service
 from app.loaders import pdf_loader
 from app.loaders.document_loader import DocumentLoader
 from app.loaders.docx_loader import DocxLoader
 from app.loaders.pdf_loader import PDFLoader
-from app.models import Chunk, Document, PageContent, RetrievalResult
+from app.models import Chunk, Document, EmbeddedChunk, PageContent, RetrievalResult
+from app.repositories.chroma_repository import ChromaRepository
 from app.services import chat_service, llm_service, retrieval_service
 from app.services.prompt_service import PromptService
 from app.utils.file_hash import calculate_file_hash
@@ -117,14 +129,19 @@ def test_chunk_manager_preserves_page_numbers_and_fallback():
 def test_embedding_service_single_and_batched_generation(monkeypatch):
     calls = []
 
-    def fake_embed(**kwargs):
-        calls.append(kwargs)
-        inp = kwargs["input"]
-        if isinstance(inp, list):
-            return {"embeddings": [[float(i), 1.0] for i, _ in enumerate(inp)]}
-        return {"embeddings": [[1.0, 2.0]]}
+    class FakeAsyncClient:
+        def __init__(self, host=None, timeout=None):
+            self.host = host
+            self.timeout = timeout
 
-    monkeypatch.setattr(embedding_service.ollama, "embed", fake_embed)
+        async def embed(self, **kwargs):
+            calls.append(kwargs)
+            inp = kwargs["input"]
+            if isinstance(inp, list):
+                return {"embeddings": [[float(i), 1.0] for i, _ in enumerate(inp)]}
+            return {"embeddings": [[1.0, 2.0]]}
+
+    monkeypatch.setattr(embedding_service.ollama, "AsyncClient", FakeAsyncClient)
     monkeypatch.setattr(settings, "EMBEDDING_BATCH_SIZE", 2)
 
     service = embedding_service.EmbeddingService()
@@ -146,18 +163,44 @@ def test_embedding_service_single_and_batched_generation(monkeypatch):
 
 
 def test_llm_service_sync_and_stream(monkeypatch):
-    monkeypatch.setattr(
-        llm_service.ollama,
-        "chat",
-        lambda **kwargs: (
-            iter([{"message": {"content": "Hello "}}, {"message": {"content": "world"}}])
-            if kwargs.get("stream")
-            else {"message": {"content": "answer"}}
-        ),
-    )
+    class FakeAsyncClient:
+        def __init__(self, host=None, timeout=None):
+            self.host = host
+            self.timeout = timeout
+
+        async def chat(self, **kwargs):
+            if kwargs.get("stream"):
+                async def gen():
+                    yield {"message": {"content": "Hello "}}
+                    yield {"message": {"content": "world"}}
+
+                return gen()
+            return {"message": {"content": "answer"}}
+
+    monkeypatch.setattr(llm_service.ollama, "AsyncClient", FakeAsyncClient)
     service = llm_service.LLMService()
     assert service.generate_response("prompt") == "answer"
     assert list(service.stream_response("prompt")) == ["Hello ", "world"]
+
+
+def test_async_ollama_timeout_raises_friendly_exception(monkeypatch):
+    class TimeoutClient:
+        def __init__(self, host=None, timeout=None):
+            pass
+
+        async def chat(self, **kwargs):
+            raise httpx.ReadTimeout("timed out")
+
+        async def embed(self, **kwargs):
+            raise httpx.ReadTimeout("timed out")
+
+    monkeypatch.setattr(llm_service.ollama, "AsyncClient", TimeoutClient)
+    monkeypatch.setattr(embedding_service.ollama, "AsyncClient", TimeoutClient)
+
+    with pytest.raises(LLMException, match="timed out"):
+        asyncio.run(llm_service.LLMService().agenerate_response("prompt"))
+    with pytest.raises(EmbeddingGenerationException, match="timed out"):
+        asyncio.run(embedding_service.EmbeddingService().agenerate_embedding("hello"))
 
 
 def test_prompt_service_formats_history_and_sources():
@@ -191,7 +234,8 @@ def test_retrieval_mmr_diversity_and_threshold(monkeypatch):
             return [1.0, 0.0]
 
     class Repo:
-        def similarity_search(self, query_embedding, top_k):
+        def similarity_search(self, query_embedding, top_k=3, fetch_k=None):
+            assert fetch_k == 5
             return {
                 "documents": [["dup text", "dup text", "near duplicate", "diverse match", "irrelevant"]],
                 "metadatas": [[
@@ -225,6 +269,113 @@ def test_retrieval_mmr_diversity_and_threshold(monkeypatch):
     assert "irrelevant" not in result.context
     assert [s["source"] for s in result.sources] == ["a.pdf", "b.pdf"]
     assert all("score" in s and "snippet" in s for s in result.sources)
+
+
+def _naive_mmr(query_embedding, candidates, top_k, lambda_mult, min_score):
+    def cos(a, b):
+        va = np.asarray(a, dtype=np.float64)
+        vb = np.asarray(b, dtype=np.float64)
+        na, nb = np.linalg.norm(va), np.linalg.norm(vb)
+        if na == 0.0 or nb == 0.0:
+            return 0.0
+        return float(np.dot(va, vb) / (na * nb))
+
+    scored = [
+        {**item, "score": cos(query_embedding, item["embedding"])}
+        for item in candidates
+        if cos(query_embedding, item["embedding"]) >= min_score
+    ]
+    if not scored:
+        return []
+    selected = []
+    remaining = list(scored)
+    while remaining and len(selected) < top_k:
+        if not selected:
+            best = max(remaining, key=lambda x: x["score"])
+        else:
+            best = max(
+                remaining,
+                key=lambda cand: (
+                    lambda_mult * cand["score"]
+                    - (1.0 - lambda_mult)
+                    * max(cos(cand["embedding"], picked["embedding"]) for picked in selected)
+                ),
+            )
+        selected.append(best)
+        remaining.remove(best)
+    return selected
+
+
+def test_mmr_matrix_matches_naive_reference_on_random_data():
+    rng = np.random.default_rng(42)
+    query = rng.normal(size=16).tolist()
+    vectors = rng.normal(size=(25, 16)).tolist()
+    vectors.append([0.0] * 16)
+    candidates = [
+        {"text": f"doc-{i}", "metadata": {"source": "m.pdf", "chunk_index": i}, "embedding": vec}
+        for i, vec in enumerate(vectors)
+    ]
+
+    service = retrieval_service.RetrievalService.__new__(retrieval_service.RetrievalService)
+    for lam in (0.3, 0.65, 0.9):
+        fast = service._select_mmr(query, candidates, top_k=6, lambda_mult=lam, min_score=-0.2)
+        ref = _naive_mmr(query, candidates, top_k=6, lambda_mult=lam, min_score=-0.2)
+        assert [item["text"] for item in fast] == [item["text"] for item in ref]
+        for a, b in zip(fast, ref):
+            assert math.isclose(a["score"], b["score"], rel_tol=1e-9, abs_tol=1e-9)
+
+
+def test_chroma_repository_cosine_fetch_k_delete_and_cache(monkeypatch):
+    with TemporaryDirectory(prefix="samarth-chroma-", ignore_cleanup_errors=True) as tmp_dir:
+        monkeypatch.setattr(settings, "CHROMA_DIR", Path(tmp_dir) / "chroma")
+        monkeypatch.setattr(settings, "COLLECTION_NAME", "test_cosine_collection")
+        repo = ChromaRepository()
+        assert repo.collection.metadata["hnsw:space"] == "cosine"
+
+        chunks = [
+            EmbeddedChunk(
+                text=f"chunk {i}",
+                embedding=[1.0 if i == 0 else 0.2 * i, 0.1 * i, 0.5],
+                source="a.pdf" if i < 3 else "b.docx",
+                chunk_index=i,
+                page=i + 1,
+            )
+            for i in range(5)
+        ]
+        repo.store_documents(chunks[:3], "hash-a")
+        repo.store_documents(chunks[3:], "hash-b")
+
+        res_exact = repo.similarity_search([1.0, 0.0, 0.5], top_k=2)
+        assert len(res_exact["documents"][0]) == 2
+        res_fetch = repo.similarity_search([1.0, 0.0, 0.5], top_k=2, fetch_k=4)
+        assert len(res_fetch["documents"][0]) == 4
+
+        docs = repo.get_all_documents()
+        stats = repo.get_document_stats()
+        assert docs == {"a.pdf": "hash-a", "b.docx": "hash-b"}
+        assert stats["a.pdf"]["chunk_count"] == 3
+
+        # Ensure cached calls do not hit collection.get again until invalidated
+        original_get = repo.collection.get
+        get_calls = 0
+
+        def counting_get(*args, **kwargs):
+            nonlocal get_calls
+            get_calls += 1
+            return original_get(*args, **kwargs)
+
+        monkeypatch.setattr(repo.collection, "get", counting_get)
+        assert repo.get_all_documents() == docs
+        assert repo.get_document_stats()["b.docx"]["chunk_count"] == 2
+        assert get_calls == 0
+
+        repo.delete_document("hash-a")
+        assert repo.get_all_documents() == {"b.docx": "hash-b"}
+        assert get_calls == 1
+
+        repo.delete_document_by_source("b.docx")
+        assert repo.get_all_documents() == {}
+        assert repo.count_chunks() == 0
 
 
 def test_chat_service_orchestrates_memory_and_streaming(monkeypatch):

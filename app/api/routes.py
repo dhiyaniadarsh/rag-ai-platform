@@ -1,3 +1,4 @@
+import asyncio
 from email.parser import BytesParser
 from email.policy import default as email_policy
 import io
@@ -21,7 +22,12 @@ from app.api.schemas import (
 )
 from app.core.config import settings
 from app.core.constants import SUPPORTED_DOCUMENT_EXTENSIONS
-from app.core.exceptions import DocumentValidationError, ResourceNotFoundError
+from app.core.exceptions import (
+    DocumentValidationError,
+    QueueBusyError,
+    RateLimitExceededError,
+    ResourceNotFoundError,
+)
 from app.core.logger import logger
 from app.loaders.document_loader import DocumentLoader
 
@@ -132,6 +138,20 @@ def _format_sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+def _rate_limit_key(http_request: Request) -> str:
+    forwarded = http_request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if forwarded:
+        return forwarded
+    return http_request.client.host if http_request.client else "local"
+
+
+def _check_rate_limit(container: ServiceContainer, http_request: Request) -> tuple[bool, int]:
+    limiter = getattr(container, "rate_limiter", None)
+    if limiter is None:
+        return True, 0
+    return limiter.check(_rate_limit_key(http_request))
+
+
 # -----------------------------------
 # Operational Health Endpoints
 # -----------------------------------
@@ -147,19 +167,19 @@ def health_live():
 
 
 @router.get("/health/ready", tags=["Health"])
-def health_ready(container: ServiceContainer = Depends(get_container)):
+async def health_ready(container: ServiceContainer = Depends(get_container)):
     checks: dict[str, dict] = {}
     ready = True
 
     try:
-        container.chat_repository.ping()
+        await asyncio.to_thread(container.chat_repository.ping)
         checks["database"] = {"status": "ok"}
     except Exception as exc:
         ready = False
         checks["database"] = {"status": "error", "detail": str(exc)}
 
     try:
-        chunk_count = container.chroma_repository.ping()
+        chunk_count = await asyncio.to_thread(container.chroma_repository.ping)
         checks["vector_store"] = {"status": "ok", "chunks": chunk_count}
     except Exception as exc:
         ready = False
@@ -167,7 +187,8 @@ def health_ready(container: ServiceContainer = Depends(get_container)):
 
     ollama_info: dict = {"status": "unreachable", "models": []}
     try:
-        resp = httpx.get(f"{settings.OLLAMA_BASE_URL}/api/tags", timeout=1.5)
+        async with httpx.AsyncClient(timeout=1.5) as client:
+            resp = await client.get(f"{settings.OLLAMA_BASE_URL}/api/tags")
         if resp.status_code == 200:
             models = [item.get("name") for item in resp.json().get("models", []) if item.get("name")]
             ollama_info = {
@@ -197,8 +218,9 @@ def health_ready(container: ServiceContainer = Depends(get_container)):
 
 
 @api_router.get("/info", tags=["System"])
-def api_info(container: ServiceContainer = Depends(get_container)):
-    manuals = container.ingestion_service.list_manuals()
+async def api_info(container: ServiceContainer = Depends(get_container)):
+    manuals = await asyncio.to_thread(container.ingestion_service.list_manuals)
+    chunk_count = await asyncio.to_thread(container.chroma_repository.count_chunks)
     return {
         "app": settings.APP_NAME,
         "version": settings.APP_VERSION,
@@ -208,23 +230,40 @@ def api_info(container: ServiceContainer = Depends(get_container)):
         "top_k": settings.TOP_K,
         "mmr_lambda": settings.MMR_LAMBDA,
         "manual_count": len(manuals),
-        "chunk_count": container.chroma_repository.count_chunks(),
+        "chunk_count": chunk_count,
     }
 
 
 @api_router.post("/chat", response_model=ChatResponse, tags=["Chat"])
-def chat_v1(
+async def chat_v1(
+    http_request: Request,
     request: ChatRequest,
     container: ServiceContainer = Depends(get_container),
 ):
+    allowed, retry_after = _check_rate_limit(container, http_request)
+    if not allowed:
+        raise RateLimitExceededError(
+            "Too many requests. Please wait a moment and try again.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     question = request.question.strip()
     if not question:
         raise DocumentValidationError("Question cannot be empty.", error_code="empty_question")
 
-    result = container.chat_service.ask(
-        question=question,
-        conversation_id=request.conversation_id,
-    )
+    ollama_limiter = getattr(container, "ollama_limiter", None)
+    if ollama_limiter is not None:
+        async with ollama_limiter.slot():
+            result = await container.chat_service.aask(
+                question=question,
+                conversation_id=request.conversation_id,
+            )
+    else:
+        result = await container.chat_service.aask(
+            question=question,
+            conversation_id=request.conversation_id,
+        )
+
     return ChatResponse(
         answer=result.answer,
         sources=result.sources,
@@ -236,21 +275,50 @@ def chat_v1(
 
 
 @api_router.post("/chat/stream", tags=["Chat"])
-def chat_stream_v1(
+async def chat_stream_v1(
+    http_request: Request,
     request: ChatRequest,
     container: ServiceContainer = Depends(get_container),
 ):
+    allowed, retry_after = _check_rate_limit(container, http_request)
     question = request.question.strip()
     if not question:
         raise DocumentValidationError("Question cannot be empty.", error_code="empty_question")
 
-    def event_generator():
+    async def event_generator():
+        if not allowed:
+            yield _format_sse(
+                "error",
+                {
+                    "message": "Too many requests. Please wait a moment and try again.",
+                    "error_code": "rate_limit_exceeded",
+                    "retry_after": retry_after,
+                },
+            )
+            return
+
+        ollama_limiter = getattr(container, "ollama_limiter", None)
         try:
-            for item in container.chat_service.stream_ask(
-                question=question,
-                conversation_id=request.conversation_id,
-            ):
-                yield _format_sse(item["event"], item["data"])
+            if ollama_limiter is not None:
+                if ollama_limiter.is_saturated():
+                    yield _format_sse("status", {"message": "Queue busy, retrying..."})
+                async with ollama_limiter.slot():
+                    async for item in container.chat_service.astream_ask(
+                        question=question,
+                        conversation_id=request.conversation_id,
+                    ):
+                        yield _format_sse(item["event"], item["data"])
+            else:
+                async for item in container.chat_service.astream_ask(
+                    question=question,
+                    conversation_id=request.conversation_id,
+                ):
+                    yield _format_sse(item["event"], item["data"])
+        except QueueBusyError as exc:
+            yield _format_sse(
+                "error",
+                {"message": str(exc), "error_code": exc.error_code},
+            )
         except Exception as exc:
             logger.exception(f"Streaming error: {exc}")
             error_code = getattr(exc, "error_code", "stream_error")

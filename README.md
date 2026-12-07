@@ -43,7 +43,9 @@ You can still ingest local manuals from `data/manuals/` via CLI:
 python -m app.ingest
 ```
 
-The resulting ChromaDB files are stored locally in `chroma_db/` and document metadata is synced to `data/samarth_ai.db`.
+The resulting ChromaDB files are stored locally in `chroma_db/` (cosine collection `samarth_manuals_cosine`) and document metadata is synced to `data/samarth_ai.db`.
+
+> **Upgrading from an older L2 collection (`samarth_manuals`):** ChromaDB cannot change the distance metric of an existing collection in place. This release defaults `COLLECTION_NAME` to `samarth_manuals_cosine` (`hnsw:space=cosine`); re-run `venv\Scripts\python.exe -m app.ingest` to populate it. If you prefer to reset instead of switching names, delete `chroma_db/` (or drop the collection) and re-run `python -m app.ingest`.
 
 ## Run the Application & Chatbot UI
 

@@ -15,12 +15,16 @@ from app.utils.file_hash import calculate_file_hash
 class IngestionService:
     """Extracts, chunks, embeds, and indexes PDF and DOCX manuals into ChromaDB."""
 
-    def __init__(self, chat_repository: ChatRepository | None = None):
+    def __init__(
+        self,
+        chat_repository: ChatRepository | None = None,
+        repository: ChromaRepository | None = None,
+    ):
         self.document_loader = DocumentLoader()
         self.pdf_loader = self.document_loader.pdf_loader
         self.chunk_manager = ChunkManager()
         self.embedding_service = EmbeddingService()
-        self.repository = ChromaRepository()
+        self.repository = repository or ChromaRepository()
         self.chat_repository = chat_repository
 
     def _safe_chat_repo(self) -> ChatRepository | None:
