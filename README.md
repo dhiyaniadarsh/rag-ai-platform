@@ -1,108 +1,183 @@
 # Samarth eGov AI
 
-A local-first Retrieval-Augmented Generation (RAG) chatbot and API for answering questions from Samarth eGov manuals (`.pdf` and `.docx`). It extracts page- and section-aware text from PDF and Word manuals, splits text into overlapping chunks, creates batched embeddings with Ollama, indexes them in ChromaDB with SHA-256 uniqueness hashing and rich metadata, retrieves diverse context using Maximal Marginal Relevance (MMR), persists conversations in SQLite, streams answers over SSE, and includes a built-in web chatbot UI with one-click PDF/DOCX citation preview.
+Samarth eGov AI is a local-first retrieval-augmented chatbot for Samarth eGov PDF and DOCX manuals. It extracts page- and section-aware text, indexes chunks in ChromaDB, retrieves relevant context with cosine search and Maximal Marginal Relevance (MMR), and generates grounded responses with Ollama. The FastAPI app includes a browser chat UI, conversation history, citations, document preview, manual upload and re-indexing, and SSE streaming.
 
 ## Stack
 
-- **Backend API:** FastAPI + Uvicorn
-- **LLM & Embeddings:** Ollama (`qwen2.5:3b` for chat, `nomic-embed-text` for embeddings)
-- **Vector Store:** ChromaDB (persistent local index)
-- **Persistence:** SQLite via SQLAlchemy (conversations, messages, feedback, document metadata, ingestion jobs)
-- **Document Extraction:** PyMuPDF (`.pdf` page-by-page extraction) & `python-docx` (`.docx` section/table/page extraction)
-- **Frontend:** Responsive HTML/CSS/JS chatbot served directly by FastAPI (SSE streaming, conversation sidebar, inline PDF/DOCX preview drawer, manual upload & re-index manager)
+- FastAPI and Uvicorn
+- Ollama (`qwen2.5:3b` for chat, `nomic-embed-text` for embeddings)
+- ChromaDB with a persistent local cosine index
+- SQLite via SQLAlchemy (WAL mode)
+- PyMuPDF for PDF extraction; `python-docx` for DOCX extraction
+- Vanilla JavaScript frontend served by FastAPI
 
-## Prerequisites
+## Requirements
 
 - Python 3.10 or later
-- [Ollama](https://ollama.com/) running locally
+- [Ollama](https://ollama.com/) installed and running locally
+- The chat and embedding models listed above
 
-Pull the models used by the application:
+Pull the models once:
 
-```bash
+```powershell
 ollama pull qwen2.5:3b
 ollama pull nomic-embed-text
 ```
 
-## Setup
+## Install and configure
 
-```bash
+From the repository root, create and activate a virtual environment, then install the application dependencies:
+
+```powershell
 python -m venv venv
-venv\Scripts\activate
-pip install fastapi "uvicorn[standard]" ollama chromadb pymupdf python-docx sqlalchemy httpx python-dotenv numpy
+venv\Scripts\Activate.ps1
+python -m pip install fastapi "uvicorn[standard]" ollama chromadb pymupdf python-docx sqlalchemy httpx python-dotenv numpy
 ```
 
-Optional: copy `.env.example` to `.env` to customize models, MMR parameters, upload limits, or CORS origins.
+Copy `.env.example` to `.env` if you want to change the local defaults. The app reads settings from `app/core/config.py`; `.env` values override those defaults. Put manuals in `data/manuals/`, or upload them through the web UI after starting the app.
 
-Add one or more PDF manuals to `data/manuals/`, or upload them directly from the web UI after starting the server.
+## Index manuals
 
-## Ingest Manuals (CLI)
+Run ingestion from the repository root:
 
-You can still ingest local manuals from `data/manuals/` via CLI:
-
-```bash
+```powershell
 python -m app.ingest
 ```
 
-The resulting ChromaDB files are stored locally in `chroma_db/` (cosine collection `samarth_manuals_cosine`) and document metadata is synced to `data/samarth_ai.db`.
+The app stores vectors in `chroma_db/` and document metadata in `data/samarth_ai.db`.
 
-> **Upgrading from an older L2 collection (`samarth_manuals`):** ChromaDB cannot change the distance metric of an existing collection in place. This release defaults `COLLECTION_NAME` to `samarth_manuals_cosine` (`hnsw:space=cosine`); re-run `venv\Scripts\python.exe -m app.ingest` to populate it. If you prefer to reset instead of switching names, delete `chroma_db/` (or drop the collection) and re-run `python -m app.ingest`.
+The default collection is `samarth_manuals_cosine`, created with cosine distance. ChromaDB cannot change an existing collection's distance metric in place. When upgrading from the old `samarth_manuals` collection, the new collection will be populated when you run ingestion. The embedding model remains `nomic-embed-text`.
 
-## Run the Application & Chatbot UI
+## Run locally
 
-```bash
-uvicorn app.main:app --reload
+Start one Uvicorn process from the repository root:
+
+```powershell
+venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-- **Chatbot Web UI:** `http://127.0.0.1:8000`
-- **Interactive API Docs:** `http://127.0.0.1:8000/docs`
-- **Health Checks:** `http://127.0.0.1:8000/health/live` and `http://127.0.0.1:8000/health/ready`
+For development with automatic reload:
 
-## Key API Endpoints
+```powershell
+venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
 
-- `POST /api/v1/chat/stream` — SSE token streaming chat with conversation memory & citations
-- `POST /api/v1/chat` (and legacy `POST /chat`) — synchronous chat returning `answer`, `sources`, `conversation_id`, and `message_id`
-- `GET /api/v1/conversations`, `POST /api/v1/conversations`, `GET/PATCH/DELETE /api/v1/conversations/{id}` — conversation history management
-- `POST /api/v1/messages/{id}/feedback` — store thumbs up/down feedback and optional note
-- `GET /api/v1/documents`, `POST /api/v1/documents/upload`, `POST /api/v1/documents/ingest`, `POST /api/v1/documents/{filename}/reingest`, `GET /api/v1/documents/{filename}/file`, `DELETE /api/v1/documents/{filename}` — manual management and PDF serving
-- `GET /api/v1/jobs/{job_id}` — background ingestion job progress
+Use a single process. Do not add Uvicorn workers: ChromaDB `PersistentClient` is not safe for multiple application processes.
 
-## Run Application Tests and Allure Results
+- Chat UI: <http://127.0.0.1:8000>
+- API docs: <http://127.0.0.1:8000/docs>
+- Liveness: <http://127.0.0.1:8000/health/live>
+- Readiness: <http://127.0.0.1:8000/health/ready>
 
-Install the test dependencies once:
+## API overview
+
+- `POST /api/v1/chat` — non-streaming chat response
+- `POST /api/v1/chat/stream` — SSE chat stream
+- `POST /chat` — legacy non-streaming chat route
+- `GET/POST /api/v1/conversations`, `GET/PATCH/DELETE /api/v1/conversations/{id}` — conversation management
+- `POST /api/v1/messages/{id}/feedback` — submit thumbs feedback and an optional comment
+- `GET /api/v1/documents` — list indexed manuals
+- `POST /api/v1/documents/upload` — upload a PDF or DOCX manual
+- `POST /api/v1/documents/ingest` — index manuals from `data/manuals/`
+- `POST /api/v1/documents/{filename}/reingest` — re-index one manual
+- `GET /api/v1/documents/{filename}/file` — retrieve a manual file
+- `DELETE /api/v1/documents/{filename}` — delete a manual and its vectors
+- `GET /api/v1/jobs/{job_id}` — check ingestion job progress
+
+Chat requests use an in-memory sliding-window limit per client IP. Ollama work is bounded by an async concurrency limiter; when the queue stays full past its wait limit, non-streaming chat returns HTTP 429 and streaming chat sends an SSE error event. Both limits are process-local and reset when the app restarts.
+
+Example non-streaming request:
+
+```powershell
+curl.exe -X POST http://127.0.0.1:8000/api/v1/chat `
+  -H "Content-Type: application/json" `
+  -d '{"question":"How do I import students?"}'
+```
+
+## Evaluation benchmark
+
+Fill in the 50 question slots in `eval/questions.json`. Each entry has an ID, question, expected source, expected page or section, and an `answerable` flag. Include questions with `"answerable": false` to check whether retrieval returns context for questions the manuals cannot answer.
+
+Run the benchmark after the manuals are indexed and Ollama is running:
+
+```powershell
+venv\Scripts\python.exe -m eval.run_eval
+```
+
+The runner calls retrieval only; it does not generate answers with the LLM. For unanswerable questions, a “wrong answer” is therefore a proxy: it counts when retrieval returns context. Blank questions are skipped. Hit@k uses answerable questions with both expected source and expected page/section filled in; source-only hit rate uses answerable questions with an expected source.
+
+Override retrieval settings to compare runs:
+
+```powershell
+venv\Scripts\python.exe -m eval.run_eval --top-k 4 --fetch-k 12 --mmr-lambda 0.65 --min-relevance-score 0.20
+```
+
+Results are printed as a summary table and saved under `eval/results/` with a UTC timestamp. You can also pass a different benchmark file with `--questions path\to\questions.json`.
+
+## Load test
+
+With the server running, send parallel requests to the non-streaming endpoint:
+
+```powershell
+venv\Scripts\python.exe scripts/load_test.py --url http://127.0.0.1:8000/api/v1/chat --requests 20 --concurrency 8
+```
+
+The script reports status counts, HTTP 429 responses, error rate, and p50/p95 latency. To test streaming, point it at the stream endpoint and add `--stream`:
+
+```powershell
+venv\Scripts\python.exe scripts/load_test.py --url http://127.0.0.1:8000/api/v1/chat/stream --stream --requests 20 --concurrency 8
+```
+
+Use `--question` to change the prompt. Keep request counts modest on a local Ollama instance because model generation is resource intensive.
+
+## Configuration
+
+Common `.env` settings and defaults:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Local Ollama API address |
+| `LLM_MODEL` | `qwen2.5:3b` | Chat model |
+| `EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model; keep the same model for existing vectors |
+| `OLLAMA_TIMEOUT_SECONDS` | `120` | Chat request timeout |
+| `OLLAMA_EMBED_TIMEOUT_SECONDS` | `30` | Embedding request timeout |
+| `OLLAMA_MAX_CONCURRENT` | `4` | Maximum concurrent Ollama chat pipelines |
+| `OLLAMA_QUEUE_WAIT_SECONDS` | `15` | Maximum wait for an Ollama concurrency slot |
+| `RATE_LIMIT_REQUESTS` | `20` | Chat requests allowed per client in the window |
+| `RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding-window duration in seconds |
+| `COLLECTION_NAME` | `samarth_manuals_cosine` | ChromaDB collection name |
+| `TOP_K` / `FETCH_K` | `4` / `12` | Final retrieval count / vector candidate count |
+| `MMR_LAMBDA` | `0.65` | MMR relevance-diversity balance (0–1) |
+| `MIN_RELEVANCE_SCORE` | `0.20` | Minimum cosine relevance score |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `200` | Chunking settings |
+| `EMBEDDING_BATCH_SIZE` | `16` | Chunks embedded per Ollama request during ingestion |
+| `MEMORY_WINDOW_TURNS` / `MAX_HISTORY_CHARS` | `6` / `3000` | Conversation context limits |
+| `MAX_UPLOAD_SIZE_MB` | `25` | Maximum manual upload size |
+| `DATA_DIR` | `data/manuals` | Source manual directory |
+| `CHROMA_DIR` | `chroma_db` | Persistent vector-store directory |
+| `DATABASE_URL` | `sqlite:///./data/samarth_ai.db` | SQLAlchemy database URL |
+| `CORS_ORIGINS` | `*` | Comma-separated allowed origins |
+
+SQLite connections enable WAL, a 5-second busy timeout, normal synchronous mode, and foreign keys.
+
+## Tests
+
+Install the test tools and run the test suite:
 
 ```powershell
 venv\Scripts\python.exe -m pip install -r requirements-test.txt
+venv\Scripts\python.exe -m pytest -v
 ```
 
-Run the automated application tests and create clean Allure result files:
+To write Allure result files as well:
 
 ```powershell
 venv\Scripts\python.exe -m pytest -v --alluredir=allure-results --clean-alluredir
 ```
 
-If the Allure command-line tool is installed, render the HTML report with:
+If the Allure command-line tool is installed, generate and view the report:
 
 ```powershell
 .\scripts\allure.ps1 generate allure-results -Clean -Output allure-report
 .\scripts\allure.ps1 open allure-report
 ```
-
-### Example API Request
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/v1/chat ^
-  -H "Content-Type: application/json" ^
-  -d "{\"question\": \"How do I import students?\"}"
-```
-
-## Configuration
-
-Defaults are defined in `app/core/config.py` (and overridable via `.env`):
-
-- `LLM_MODEL`: `qwen2.5:3b`
-- `EMBEDDING_MODEL`: `nomic-embed-text`
-- `CHUNK_SIZE` / `CHUNK_OVERLAP`: `1000` / `200`
-- `EMBEDDING_BATCH_SIZE`: `16`
-- `TOP_K` / `FETCH_K` / `MMR_LAMBDA`: `4` / `12` / `0.65`
-- `MIN_RELEVANCE_SCORE`: `0.20`
-- `MEMORY_WINDOW_TURNS` / `MAX_HISTORY_CHARS`: `6` / `3000`

@@ -1,42 +1,352 @@
 [
-  {"id": "Q01", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q02", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q03", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q04", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q05", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q06", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q07", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q08", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q09", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q10", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q11", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q12", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q13", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q14", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q15", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q16", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q17", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q18", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q19", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q20", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q21", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q22", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q23", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q24", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q25", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q26", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q27", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q28", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q29", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q30", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q31", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q32", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": true},
-  {"id": "Q33", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": false},
-  {"id": "Q34", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": false},
-  {"id": "Q35", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": false},
-  {"id": "Q36", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": false},
-  {"id": "Q37", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": false},
-  {"id": "Q38", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": false},
-  {"id": "Q39", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": false},
-  {"id": "Q40", "question": "", "expected_source": "", "expected_page_or_section": "", "answerable": false}
+  {
+    "id": "q01",
+    "question": "How do I check the progress of result processing after I start it?",
+    "expected_source": "User Manual for Result Handler.docx",
+    "expected_page_or_section": "Step 6",
+    "answerable": true
+  },
+  {
+    "id": "q02",
+    "question": "What is the difference between Process Result and Process Result (Queue)?",
+    "expected_source": "User Manual for Result Handler.docx",
+    "expected_page_or_section": "Step 8",
+    "answerable": true
+  },
+  {
+    "id": "q03",
+    "question": "How can I see a record of changes made to a student's result?",
+    "expected_source": "User Manual for Result Handler.docx",
+    "expected_page_or_section": "Step 8",
+    "answerable": true
+  },
+  {
+    "id": "q04",
+    "question": "How do I change a student's admission type to re-admission?",
+    "expected_source": "User Manual for Re-admission .docx",
+    "expected_page_or_section": "Step 4",
+    "answerable": true
+  },
+  {
+    "id": "q05",
+    "question": "What must be done before changing a student's admission type to re-admission?",
+    "expected_source": "User Manual for Re-admission .docx",
+    "expected_page_or_section": "Prerequisites",
+    "answerable": true
+  },
+  {
+    "id": "q06",
+    "question": "What does selecting semester 0 mean during re-admission?",
+    "expected_source": "User Manual for Re-admission .docx",
+    "expected_page_or_section": "Step 6",
+    "answerable": true
+  },
+  {
+    "id": "q07",
+    "question": "How can a new student self-register on the Samarth student portal?",
+    "expected_source": "User Manual for Registration on Student Portal.docx",
+    "expected_page_or_section": "New Student Registration",
+    "answerable": true
+  },
+  {
+    "id": "q08",
+    "question": "How does a student upload their photo and signature on the student portal?",
+    "expected_source": "User Manual for Student Portal.docx",
+    "expected_page_or_section": "Document Upload",
+    "answerable": true
+  },
+  {
+    "id": "q09",
+    "question": "What does the DRAFT status mean after a student uploads a photo?",
+    "expected_source": "User Manual for Student Portal.docx",
+    "expected_page_or_section": "Step 5",
+    "answerable": true
+  },
+  {
+    "id": "q10",
+    "question": "How can a student view component-wise marks?",
+    "expected_source": "User Manual for Student Portal - Visiblity of Component-wise marks.docx",
+    "expected_page_or_section": "Component-wise result",
+    "answerable": true
+  },
+  {
+    "id": "q11",
+    "question": "How do I copy detention rules from one examination session to another?",
+    "expected_source": "User manual for detention rule configuration v2.docx",
+    "expected_page_or_section": "Configuration",
+    "answerable": true
+  },
+  {
+    "id": "q12",
+    "question": "When can a detention rule not be deleted?",
+    "expected_source": "User manual for detention rule configuration v2.docx",
+    "expected_page_or_section": "Configuration",
+    "answerable": true
+  },
+  {
+    "id": "q13",
+    "question": "Which user role is needed to configure detention rules?",
+    "expected_source": "User manual for detention rule configuration v2.docx",
+    "expected_page_or_section": "User Role required",
+    "answerable": true
+  },
+  {
+    "id": "q14",
+    "question": "What needs to be configured before importing exam center allocations in bulk?",
+    "expected_source": "Bulk import of exam centers allocation to the students.docx",
+    "expected_page_or_section": "PRE-REQUISITES",
+    "answerable": true
+  },
+  {
+    "id": "q15",
+    "question": "How do I map organizational units as examination centres for a session?",
+    "expected_source": "Bulk import of exam centers allocation to the students.docx",
+    "expected_page_or_section": "Step 6",
+    "answerable": true
+  },
+  {
+    "id": "q16",
+    "question": "How do I allocate an exam center to a programme along with a schedule?",
+    "expected_source": "Student exam center allocation.docx",
+    "expected_page_or_section": "Step 5.1",
+    "answerable": true
+  },
+  {
+    "id": "q17",
+    "question": "What is the difference between allocation with schedule and without schedule?",
+    "expected_source": "Student exam center allocation.docx",
+    "expected_page_or_section": "Step 5",
+    "answerable": true
+  },
+  {
+    "id": "q18",
+    "question": "How do I map a user as evaluator for a specific course component?",
+    "expected_source": "COURSE COMPONENT WISE EVALUATOR ASSIGNMENT.docx",
+    "expected_page_or_section": "Step 1",
+    "answerable": true
+  },
+  {
+    "id": "q19",
+    "question": "How do I enable course-wise marks entry for internal components in the evaluator login?",
+    "expected_source": "User Manual for Enabling the Marks Entry for the Internal Components in the Evaluator Login Course-Wise at the Institute Production Portal.docx",
+    "expected_page_or_section": "Step 7",
+    "answerable": true
+  },
+  {
+    "id": "q20",
+    "question": "How do I make evaluation live on college logins scheme-wise?",
+    "expected_source": "GROUP AND SCHEME BASED EVALUATION.docx",
+    "expected_page_or_section": "STEP 2",
+    "answerable": true
+  },
+  {
+    "id": "q21",
+    "question": "Can marks entry for internal components be made live without student examination applications?",
+    "expected_source": "GROUP AND SCHEME BASED EVALUATION.docx",
+    "expected_page_or_section": "HIGHLIGHTS",
+    "answerable": true
+  },
+  {
+    "id": "q22",
+    "question": "How do I add evaluation grade letters?",
+    "expected_source": "User Manual for Configuring the Evaluation & Grading Settings at the Institute Production Portal.docx",
+    "expected_page_or_section": "Activity 1",
+    "answerable": true
+  },
+  {
+    "id": "q23",
+    "question": "How do I map a grading group to a programme?",
+    "expected_source": "User Manual for Configuring the Evaluation & Grading Settings at the Institute Production Portal.docx",
+    "expected_page_or_section": "Step 9",
+    "answerable": true
+  },
+  {
+    "id": "q24",
+    "question": "How does an admin manage Programme OU users?",
+    "expected_source": "User Manual for Programme OU User Management.docx",
+    "expected_page_or_section": "Step 5",
+    "answerable": true
+  },
+  {
+    "id": "q25",
+    "question": "How does an admin verify a student's courses in the examination form?",
+    "expected_source": "User Manual for verification of Examination Forms.docx",
+    "expected_page_or_section": "Step 7",
+    "answerable": true
+  },
+  {
+    "id": "q26",
+    "question": "How do I create groups of offered courses for a term?",
+    "expected_source": "Configuration Document for course structure creation process.docx",
+    "expected_page_or_section": "Step 3",
+    "answerable": true
+  },
+  {
+    "id": "q27",
+    "question": "How do I set the minimum and maximum credit selection limit for a term?",
+    "expected_source": "Configuration Document for course structure creation process.docx",
+    "expected_page_or_section": "Step 5",
+    "answerable": true
+  },
+  {
+    "id": "q28",
+    "question": "Which user role is needed to configure the academic calendar or session activity?",
+    "expected_source": "Configuration Document for creating the Academic Calendar_Session Activity.docx",
+    "expected_page_or_section": "Required User Role",
+    "answerable": true
+  },
+  {
+    "id": "q29",
+    "question": "How do I add an academic calendar or session activity?",
+    "expected_source": "Configuration Document for creating the Academic Calendar_Session Activity.docx",
+    "expected_page_or_section": "Step 5",
+    "answerable": true
+  },
+  {
+    "id": "q30",
+    "question": "What roles are introduced in Programme Management?",
+    "expected_source": "Course structure configuration.docx",
+    "expected_page_or_section": "Roles",
+    "answerable": true
+  },
+  {
+    "id": "q31",
+    "question": "How do I bulk import courses using an Excel sheet?",
+    "expected_source": "User Manual For Academic,Evaluation and Grading configuration .docx",
+    "expected_page_or_section": "4.1",
+    "answerable": true
+  },
+  {
+    "id": "q32",
+    "question": "How do I upload a new programme to the portal?",
+    "expected_source": "User Manual For Academic,Evaluation and Grading configuration .docx",
+    "expected_page_or_section": "3. Upload programme",
+    "answerable": true
+  },
+  {
+    "id": "q33",
+    "question": "How do I change the student component marks status?",
+    "expected_source": "ADDING PERMISSION AND ROLE-PERMISSION MAPPING.docx",
+    "expected_page_or_section": "Step 2",
+    "answerable": true
+  },
+  {
+    "id": "q34",
+    "question": "How do I configure exam time slots?",
+    "expected_source": "USER MANUAL FOR EXAMINATION.pdf",
+    "expected_page_or_section": "7",
+    "answerable": true
+  },
+  {
+    "id": "q35",
+    "question": "How do I allocate examination centers to students in courses?",
+    "expected_source": "USER MANUAL FOR EXAMINATION.pdf",
+    "expected_page_or_section": "18",
+    "answerable": true
+  },
+  {
+    "id": "q36",
+    "question": "How do I set the admit card release details?",
+    "expected_source": "USER MANUAL FOR EXAMINATION.pdf",
+    "expected_page_or_section": "20",
+    "answerable": true
+  },
+  {
+    "id": "q37",
+    "question": "How do I import students and map them to programmes?",
+    "expected_source": "_User Manual for Importing and mapping the students to the programmes added at the Institute Production Portal.pdf",
+    "expected_page_or_section": "11",
+    "answerable": true
+  },
+  {
+    "id": "q38",
+    "question": "How do I validate imported students?",
+    "expected_source": "_User Manual for Importing and mapping the students to the programmes added at the Institute Production Portal.pdf",
+    "expected_page_or_section": "15",
+    "answerable": true
+  },
+  {
+    "id": "q39",
+    "question": "How do I allocate students after validation?",
+    "expected_source": "_User Manual for Importing and mapping the students to the programmes added at the Institute Production Portal.pdf",
+    "expected_page_or_section": "16",
+    "answerable": true
+  },
+  {
+    "id": "q40",
+    "question": "How do I add academic batches and sections?",
+    "expected_source": "_User Manual for Importing and mapping the students to the programmes added at the Institute Production Portal.pdf",
+    "expected_page_or_section": "8",
+    "answerable": true
+  },
+  {
+    "id": "q41",
+    "question": "Result process hone ke baad queue status kahan dekhein?",
+    "expected_source": "User Manual for Result Handler.docx",
+    "expected_page_or_section": "Step 6",
+    "answerable": true
+  },
+  {
+    "id": "q42",
+    "question": "Student apni photo aur signature kaise upload kare?",
+    "expected_source": "User Manual for Student Portal.docx",
+    "expected_page_or_section": "Document Upload",
+    "answerable": true
+  },
+  {
+    "id": "q43",
+    "question": "Exam center ko session mein map kaise karein?",
+    "expected_source": "Bulk import of exam centers allocation to the students.docx",
+    "expected_page_or_section": "Step 6",
+    "answerable": true
+  },
+  {
+    "id": "q44",
+    "question": "Detention rule ek session se doosre session mein kaise copy karein?",
+    "expected_source": "User manual for detention rule configuration v2.docx",
+    "expected_page_or_section": "Configuration",
+    "answerable": true
+  },
+  {
+    "id": "q45",
+    "question": "How do I download my salary slip?",
+    "expected_source": "",
+    "expected_page_or_section": "",
+    "answerable": false
+  },
+  {
+    "id": "q46",
+    "question": "How do I apply for leave?",
+    "expected_source": "",
+    "expected_page_or_section": "",
+    "answerable": false
+  },
+  {
+    "id": "q47",
+    "question": "How is hostel room allotment done?",
+    "expected_source": "",
+    "expected_page_or_section": "",
+    "answerable": false
+  },
+  {
+    "id": "q48",
+    "question": "How do I reset my official email password?",
+    "expected_source": "",
+    "expected_page_or_section": "",
+    "answerable": false
+  },
+  {
+    "id": "q49",
+    "question": "How do I issue a book from the library?",
+    "expected_source": "",
+    "expected_page_or_section": "",
+    "answerable": false
+  },
+  {
+    "id": "q50",
+    "question": "How do I configure payroll tax deductions?",
+    "expected_source": "",
+    "expected_page_or_section": "",
+    "answerable": false
+  }
 ]

@@ -1,0 +1,387 @@
+=== ADDING PERMISSION AND ROLE-PERMISSION MAPPING.docx ===
+Process Document
+ADDING PERMISSION AND ROLE-PERMISSION MAPPING
+Checks in temp marks entry in class-wise.
+->WHEN CHECKING IN FINAL WE CHECK, (CLASSID1, COURSEID1)
+->Temp (studentid, courseid, classid)
+In temp - programme and term are of class not of student.
+Step 1 - Once logged into the portal, navigate to Academic>> Examination>> Select Exam session from dashboard >> Evaluation.
+Step 2  - Click on the gear icon next to “Change Student Component Marks Status”
+Step 3  - Select the course and component and click on the “Search” button.
+
+=== Bulk import of exam centers allocation to the students.docx ===
+Configuration Document
+Bulk import of exam center allocations to the students
+PRE-REQUISITES:
+The examination center for the respective examination session needs to be configured in the university portal befor importing the examinatio
+\
+Step 1 - Open Academic Module from the dashboard and click on the “Launch” button in Examination.
+Step 2  - Navigate to the examination session by clicking on the hyperlink in the dashboard of the examination module.
+Step 3  - Click on the “Launch” button in “EXAMINATION SCHEDULE”.
+Step 4  - Click on “Add Center” in "EXAMINATION CENTER”
+Step 5 - Click on “Advanced Settings”
+Step 6 -  Click on the gear icon against “Create Organisational Unit as Examination Centres”
+Step 7 - Select the organizational units which are needed to be mapped as exam centers in the session and click on the “Verify Examination C
+Step 8 - If no system validation is violated then the OU will be verified to be added as “Examination Center” for that particular session, s
+
+=== COURSE COMPONENT WISE EVALUATOR ASSIGNMENT.docx ===
+Process Document
+COURSE COMPONENT WISE EVALUATOR ASSIGNMENT
+The manual can be followed by the University exam administrators to map specific user accounts to carry out marks entry for specific course 
+Step 1 - Once logged into the portal, navigate to Academic>> Examination>> Select Exam session from dashboard >> Evaluation.
+Click on “Add Course-Component-Student Evaluator”
+Click on “Add Evaluator Component Course Student Wise”
+
+=== Configuration Document for course structure creation process.docx ===
+Samarth eGov
+Configuration Document
+Course Structure creation process
+Prerequisites
+The following prerequisites need to be done before enabling the course selection and examination form submission process:
+Add all programmes into the production portal.
+Individual Programme Setting
+Course Structure
+Step 1: Open the individual program settings, then open the “Course Structure” by clicking on the button.
+Step 2: Here, the admin can view the courses along with their groupings and option types. Next, the admin must click on the ‘Manage Course(s
+Step 3: After that, the admin needs to create the groups of the offered courses in the respective term by clicking on the ‘Add Group’ button
+Step 4: After creating the group, admin needs to add the offered course in the individual group by clicking on the ‘Add Courses to Group’.
+Step 5: After that, the admin needs to configure the minimum credit and maximum credit selection limit for the respective term by clicking o
+
+=== Configuration Document for creating the Academic Calendar_Session Activity.docx ===
+Samarth eGov
+Configuration Document
+Academic Calendar/Session Activity
+Required User Role
+To configure the academic calendar/session activity, the user needs to have the following user role:
+academic_admin
+Step 1: Go to the Academics, then Programme.
+Step 2: Go to the ‘Academic Settings’ present in the left side panel.
+Step 3: Go to the ‘Academic Session’ by clicking on the  button.
+Step 4: Click on the eye/view button of the respective academic session
+Step 5: Now click on the “Add Academic Calendar/Session Activity” button
+Step 6: After that, the admin needs to fill in the following details:
+
+=== Course structure configuration.docx ===
+Samarth eGov
+Configuration Document
+Programme Management and course structure configuration
+Roles
+In Programme Management, two roles are introduced as follows:
+Role: programme_admin
+Login:
+Programme Management
+Add New Programme
+View List of Added Programmes
+Add Courses
+One By One Method
+Bulk Upload
+Course Structure
+Course List
+Programme Term Wise Credit
+
+=== GROUP AND SCHEME BASED EVALUATION.docx ===
+Configuration Document
+Scheme and Group based examination marks entry
+HIGHLIGHTS:
+Evaluation can be made live for programme_ou_admin (college logins) without explicitly assigning the usernames as “evaluator”.
+Examination marks entry can be made live for internal components without examination applications of the students in a particular session.
+Marks entry and submission can be done through the interface on a programme-term wise basis.
+PRE-REQUISITES:
+CONFIGURATION
+STEP 1: Configuration of components to be filled at OU level in an examination session.
+1.1 - Launch Examination module under Academic Module
+1.2 - Navigate to the particular examination session for which evaluation is to be        made live by clicking on the hyperlink under the C
+1.3  -Navigate to Examination Programmes.
+1.4 - Click on “Advance Settings”
+1.5  - Click on the  “Configure evaluation components to be filled at OU level”
+1.6 - Click on “ Create Evaluation Marks Entry OU Component ” to create new configurations for OU Level components marks entry. Same configu
+1.7 - Under the “ Create Evaluation Marks Entry OU Component ” window, add the following:
+STEP 2: Making the evaluation live on college logins.
+2.1 - Making the evaluation live on SCHEME wise basis
+2.2 - Making the evaluation live on GROUP wise basis
+STEP 3: Internal/External Component Marks Entry
+After the above mentioned configurations have been completed the colleges/programme_ou_users can proceed with internal/external marks entry.
+
+=== Student exam center allocation.docx ===
+Configuration Document
+Student exam center allocation
+PRE-REQUISITES:
+The manual can be followed if the University/HEI needs to allocate exam centers to students after examination form submission and verificati
+Base Module: All the organizational units (Affiliated colleges/Departments/Faculties/Campuses) need to be configured in the base modules.
+Academic: Academic year and academic sessions to be configured for which examination activity has to be made live.
+Step 1 - Open Academic Module from the dashboard and click on the “Launch” button in Examination.
+Step 2  - Navigate to the examination session by clicking on the hyperlink in the dashboard of the examination module.
+Step 3  - Click on the “Launch” button in “EXAMINATION SCHEDULE”.
+Step 4  - Click on “ALLOCATE EXAMINATION CENTER TO STUDENT PROGRAMME”
+Step 5 - Search the programme and click on “With Schedule” if the center needs to be allocated with scheduling information or click on “With
+5.1 - Allocation with schedule - Click on “With Schedule” against the programme for which center allocation has to be done.
+5.2 - Allocation without schedule - Click on “Without Schedule” against the programme for which center allocation has to be done.
+
+=== USER MANUAL FOR EXAMINATION.pdf ===
+[p1] Examination  module  
+[p2] USER  MANUAL  FOR  EXAMINATION    The  following  are  the  Prerequisite  requirements  for  starting  the  Examination  Module    1.  All  
+[p3] Evaluation .................................................................................................................................
+[p4] Navigation  Path:  Home>>Academics>>Programme >>> Programme  
+[p5] c.  Now,  the  Admin  needs  to  Configure  the  Required  fields   
+[p6] a.  Fill  in  the  Name  and  Status  (  Publish)    
+[p7] 3.3.  Exam  Time  Slots    
+[p8] 3.4.  Examination  Center’s    
+[p9] j.  Hall  Name/  Capacity    Save  the  Detail  
+[p10] a.  Click  on  the  Session  button    
+[p11] 5.  Examination  Form  Submission   
+[p12] c.  Fill  in  the  required  details  make  the  status  Active  and  save   1.  Term  2.  Term  Type  (Year/Semester)  3.  Programme   4.  
+[p13] 6.  Course  Selection  for   Examination  Forms   
+[p14] (Note:  Admin  can  bulk  select  courses  for  all  students'  examination  forms.  If  
+[p15] (Note:  Admin  can  update  the  Status  of  the  courses  in  the  Examination  form  of  the  
+[p16] By  this  step,  the  Admin  can  schedule  the  From  Programme  Wise  Schedule  or  
+[p17] b.  Course  Wise  Schedule  Choose  the  course  and  Submit    
+[p18] 9.  Allocate  the  Examination  Center  to  Students  in  Courses   (Note:  Admin  can  Allocate  Examination  centers  to  students  accord
+[p19] (Note:  The  admin  can  check  student  enrollment  numbers  along  with  program  and  course  
+[p20] Fill  the  Update  Admit  Card  Release  Details  and  save    ●  Admit  card  Template   ●  Admit  card  Start  Date   ●  Admit  card  End 
+[p21] Now,  for  the  EVALUATION  and  GRADING  process.  
+[p22] academic  settings,  sections,  and  s
+
+=== User Manual For Academic,Evaluation and Grading configuration .docx ===
+Samarth eGov Suite
+User Guide of Academic and Evaluation & Grading
+(For Administrative use)
+Table of Contents
+Introduction
+Creating various Users for Academic
+1. 	Introduction
+2. Creation of various Academic Roles
+3. Upload programme In the portal
+Step1: Login to programme administrator login (programme_management + programme_admin) on the Samarth portal of your University/Institute.
+Step 2: After login as Programme Administrator launch Programme Management Module:
+Step 3:To upload a programme the admin has to go to the Programme Management Module.
+Step 4: Then click on the settings button.
+Step 5: Then click on the  icon add New Programme.
+Step 6: Fill the details.
+4.	Upload Course in the Portal.
+4.1.	Import Bulk Courses
+Step 1: Open the Programme Management module settings and click on the cog button to open the Import Bulk Courses option. After clicking on 
+Step 2: Admin will click on the “Download Excel Format” button. It downloads an pre-formatted excel sheet and does not change the Header of 
+Step 3: Fill the excel sheet accordingly and save the sheet in excel/CSV format only.
+Step 4: To upload bulk courses click on the “Browser File from Computer” button and select the required sheet for upload. Then click on “Upl
+4.2 Courses
+Step 1: Open the Programme Management module settings and click on the cog button to open Courses option.
+Step 2: Click on the “Add Course” button.
+Step 3: Fill  the all required field (required field which have * mark) to add a Course. Type, Code, Title, Course Category, Maximum Credit,
+Step 4: To update added Programmes click on the pencil button that is present adjacent to the Programme.
+Step 5: Fill the all required field (required field which have * mark) to add a Course. Type, Code, Title, Course Category, Maximum Credit, 
+5.	Upload Pr
+
+=== User Manual for Configuring the Evaluation & Grading Settings at the Institute Production Portal.docx ===
+User Manual for Configuring the Evaluation & Grading Settings at the Institute Production Portal
+This User Manual provides step-by-step guidance for configuring the Evaluation & Grading Settings in the Institute Production Portal.
+It ensures that all grading criteria, detention rules, and weightages are correctly set up for each programme.
+Screenshots are included to help users easily follow the process and complete the configuration accurately.
+Follow the steps to complete the evaluation and grading setup smoothly and efficiently.
+Activity 1 - Addition of the Evaluation grade letters and Mapping of the same with the Programme.
+Steps to Complete Activity 1 - Addition of the Evaluation grade letters and Mapping of the same with the Programme.
+Step 1: Open the admin login through the (Admin Portal URL), and the homepage will appear -
+Step 2: Admin  Dashboard
+Step 3: Click on the “Launch” button of the ”Examination” card -
+Step 4: Click and open the “Settings” option from the left-hand side menu
+Step 5: Open the “Evaluation Grade letters” setting -
+Step 6: Click on the “Add Evaluation Grade Letters” button -
+Step 7: Mention the values in the fields -
+Step 8: Click on the “Save” button -
+Step 9: Open “Programme-Grading Group Mapping” setting -
+Step 10: Click on the “Add Programme Evaluation Grading Group” button -
+Step 11: Mention the values in the fields -
+Programme -
+This field is used to select the programme for which the grading evaluation mapping is being configured.
+Examples: B.A., B.Sc., B.Com., M.A.
+Grading Group -
+This field is used to select the grading group applicable to the selected programme.
+The grading group contains the grade letters, grade points, and boundaries configured earlier.
+Once mapped, all courses under the selected programme will follow this grad
+
+=== User Manual for Enabling the Marks Entry for the Internal Components in the Evaluator Login Course-Wise at the Institute Production Portal.docx ===
+User Manual for Enabling the Marks Entry for the Internal Components in the Evaluator Login Course-Wise at the Institute Production Portal
+This manual provides step-by-step instructions to enable the marks entry functionality for all internal assessment components through the ev
+Screenshots are included to make the scheduling process easy to understand and execute accurately.
+By following the outlined steps, Institutes can efficiently enable the marks entry feature without any errors and ensure smooth operational 
+Activity  - Configure the settings to enable the marks entry course-wise in the evaluator login at the Institute Production Portal
+Steps to Complete Activity  - Configure the settings to enable the marks entry course-wise in the evaluator login at the Institute Productio
+Step 1: Open the admin login through the (Admin Portal URL), and the homepage will appear -
+Step 2: Admin  Dashboard
+Step 3: Click on the “Proceed” button of the “Academics” card
+Step 4: Click on the “Launch” button of the ”Examination” card -
+Step 5: Click on the code of the examination session to open it -
+Step 6: Click on the “Launch” button of the ”Evaluation” card -
+Step 7: Click on the “Launch” button of the ”Evaluators Allocation OU Based” card -
+Step 8: Click on the “Assign Evaluator” button -
+Step 9: Mention the required details -
+Step 10: Click on the “Assign Evaluator” button -
+
+=== User Manual for Programme OU User Management.docx ===
+User Manual for Programme OU User Management by Admin
+Introduction	 2
+Steps Involved	                                                           2-5
+Introduction
+This document is the reference for Admin, to provide provision in the Organizational unit heads administrative account for assigning evaluat
+Steps Involved
+Step 1: Open the universities production portal link, the homepage will appear as below:
+Step 2: Admin needs to login with their valid login credentials by user name, password and captcha verification.
+Step 3: After that, the admin needs to launch the Academic section then launch the Programme section by clicking on the “LAUNCH” button.
+Step 4: Now, Admin needs to click on the “Settings” tab present on the left side of the window.
+Step 5: Then, Admin needs to click on the  button of Programme OU User Management.
+Step 6: After that, Admin needs to click on the  button and needs to fill the entries which are as follows then click on the “Save” button.
+Step 6: after that, Admin can see the Programme and the related Organizational Unit
+
+=== User Manual for Re-admission .docx ===
+User Manual
+Process of changing the admission type to re-admission through the Admin Login
+Prerequisites
+The following prerequisites must be completed before using the process of changing the admission type of the student through the admin login
+The student must be imported into the programme and allocated to the batches and sections.
+Steps to be carried out for the activity:
+Step 1: Log in to the University Portal with valid login credentials.
+Step 2: After logging in successfully, the main window will be displayed.
+Step 3: Once the Settings page opens, click the Next Page (2nd page) button to navigate to the second page of settings.
+Step 4: Once the second page is open, click the gear button to access Student Re-admission
+Step 5: After entering the Enrollment Number, the Programme Name will appear in the dropdown. Select the programme and click the Submit butt
+Step 6:
+After the previous step, the Re-admission option will appear.
+In this, the 3 processes will appear for the needful actions of readmission:
+Select the appropriate option, choose the required semester (select 0 to apply to all semesters), enter the confirmation password, check the
+
+=== User Manual for Registration on Student Portal.docx ===
+User Manual for Registration on  Samarth Student Portal
+Introduction	 2
+New Student Registration (Self-Registration)	                                                           3-5
+Introduction
+This document is the reference for students, for the registration (Self-registration) process on the Samarth student portal. (sanskrit.samar
+Login
+Step 1: Open the student portal link, the homepage will appear as below:
+In the student portal homepage, students will be able to see three (3) options as follows:
+New Student Registration
+Step 1. students can register themself by clicking on the “New Registration” Button,
+
+=== User Manual for Result Handler.docx ===
+User Manual for Result Handler
+Role: exam_administrator
+ Responsibilities:
+ The Exam_administrator is authorized to configure and manage all examination-related activities
+Login:
+Log in to the University's production portal using valid login credentials.
+After successful login, the following window will appear.
+Go to Academic by clicking the ‘Proceed’ button, and Go to Examination by clicking on the Launch button.
+Step 2- The Examination Session dashboard will appear. Select the required session.
+Step 3: Open the Result Handler by clicking on the Launch button.
+Step 4: The Result Handler page will be displayed. Select the Programme and Term for which the result needs to be processed, then click on t
+Step 5: Click on the Process Result button and select any one option from the Process Result dropdown menu.
+Step 6: After selecting the option, the result processing for all records will be added to the queue.
+ To monitor the progress, click on Que
+Step 7- After processing the result, the reports can be generated.
+Step 8- If the result needs to be processed for a single student.
+1. Process Result: Used to process the result of an individual student.
+2. Process Result (Queue): Used when the result of a student needs to be processed through the queue.
+3. Queue Status: Displays the current status of the result processing queue.
+4. View Grade Card: Allows the user to view the grade card of a specific student.
+5. Modify Marks: Enables modification of marks for an individual student.
+6. Remarks: Displays the reasons or remarks related to any updates made in marks or results.
+7. View Logs: Shows a record of any changes or modifications made to the student’s result.
+
+=== User Manual for Student Portal - Visiblity of Component-wise marks.docx ===
+User Manual for Student Portal
+Introduction	 2
+New Student Registration (Self-Registration)	                                                     3-5
+Component-wise result                                                                                                 6-7
+Introduction
+This document is the reference for students, for document upload through the Samarth student portal
+Login
+Step 1: Open the student portal link; the homepage will appear as below:
+In the student portal homepage, students will be able to see three (3) options as follows:
+New Student Registration
+Step 1. Students can register themself by clicking on the “New Registration” button.
+Component-wise result
+Step 1: Click on the “Component-wise Result ” tab under the ‘Examination.’
+Step 2: Click on the ‘Eye’ button to view the component-wise marks of the respective programme term.
+Step 3: After clicking on that, the component-wise marks of the respective course will be visible.
+
+=== User Manual for Student Portal.docx ===
+User Manual for Student Portal
+Introduction	 2
+New Student Registration (Self-Registration)	                                                           3-5
+Linking/Creation of ABC ID                                                                                          6-7
+Document Upload                                                                                                         7-12
+Semester Fee Submission                                                                                           13-15
+Introduction
+Login
+Step 1: Open the student portal link, the homepage will appear as below:
+In the student portal homepage, students will be able to see three (3) options as follows:
+New Student Registration
+Step 1. Students can register themself by clicking on the “New Registration” Button,
+Linking/Creation of ABC ID
+Document Upload
+Step 1: Log in to the Student Portal with valid credentials
+Step 2: After successful login, the student will be redirected to the dashboard. Then the students need to click on the “Upload Section” tab
+Step 3: After that, the student must click the “Click here to upload” Button.
+Step 4: Now, click the “Select file” button in front of the Student Photo and select the file from the storage.
+Step 5: After uploading the Student’s photo the preview of the photo will appear and the Status will appear as DRAFT.
+Step 6: Now, click the “Select file” button in front of the Student Signature and select the file from the storage. After uploading the Stud
+Step 7:  After uploading the photo, the student needs to click on the “Submit for Approval” Button. After that, a pop-up message will appear
+Step 8: Now, the student needs to click on the  “Submit for Approval” Button in front of the Student Signature. After that, the pop-up messa
+Step 9: The 
+
+=== User Manual for verification of Examination Forms.docx ===
+User Manual for Verification of Examination Forms
+Introduction	 2
+Steps Involved	                                                           2-5
+Introduction
+This document is the reference for the admin, to verify the courses of the particular Student for the Examination Forms by administrative ac
+Steps Involved
+Step 1: Open the universities production portal link, the homepage will appear as below:
+Step 2: Admin (Administrative Account)needs to log in with their valid login credentials by user name, password, and captcha verification.
+Step 3: After that, the admin needs to launch the Academic section and then launch the Examination section by clicking on the “LAUNCH” butto
+Step 4: Now, Admin needs to select the active Examination Session by clicking on the particular examination session.
+Step 5: Then, Admin needs to launch the “Students” section by clicking on the “Launch” button.
+Step 6: After that, Admin needs to launch the “ADD PROGRAMME EVALUATORS'' by clicking on the “Launch” button.
+Step 7: Now, Admin needs to click on the Course verification button present on the right side of the particular programme and then update th
+
+=== User manual for detention rule configuration v2.docx ===
+Samarth eGov
+Internal Configuration Document
+Detention Rules v2 Configuration (Examination session-based)
+Scope:
+
+Detention rules are now session-specific and must be configured individually for each exam session. When copying detention rules fro
+User Role required
+Exam_administrator
+Problem statement: 
+
+In previous version of detention rule configuration, the following challenges were observed:
+
+1. If in a particular ses
+Configuration: 
+
+ 1: Go to Academic>>Examinations>>Settings>>Programme detention rules
+2: To configure examination session-wise detention rules, click on “Add programme detention rule.”
+3: The admin can also copy rules from one examination session to another:
+
+	Three options are available:
+	A. Copy from the global detention 
+C. Copy to another programme term
+B. Copy from one examination session to another session
+4: A detention rule cannot be deleted if it is a global template or if it has already been used in result calculation (TOTALF calculated) an
+
+=== _User Manual for Importing and mapping the students to the programmes added at the Institute Production Portal.pdf ===
+[p1] User  Manual  for  Importing  and  mapping  the  
+[p2] Steps  to  Complete  Activity  1  -  Mapping  of  
+[p3] Step  3:  Click  on  the  “Proceed”  button  of  the  “Academics”  card   Locate  the  Academics  card  on  your  dashboard.  Click  on  the
+[p4] Step  4:  Click  on  the  “Launch”  button  of  the  ”Programme”  card  -  
+[p5] Step  6:  Click  on  the  “Organizational  Units”  option  -   Opens  the  section  for  mapping  organizational  units.   
+[p6] Fill  in  the  required  details,  such  as  Organization  Unit  and  Status   ●  Organization  Unit  -  The  Organizational  Units  applica
+[p7] The  added  examination  session  will  be  visible  in  the  list.   
+[p8] Step  12:  Click  and  open  the  “Add  Academic  Batches  &  Sections”  button  -    Click  on  the  Add  Academic  Batches  &  Sections  b
+[p9] ●  Organisational  Unit  -  The  Organizational  Units  applicable  to  the  programme  in  
+[p10] Steps  to  Complete  Activity  3  -  Import  and  Map  the  
+[p11] Step  17:  Click  on  the  “Import  Student”  button  -    Click  on  the  Import  Student  button  to  view  available  options  for  data 
+[p12] Step  19:  Prepare  the  data  in  the  downloaded  excel  file   Prepare  the  data  in  the  downloaded  Excel  file  by  entering  all  s
+[p13] Samarth  OU  ID  –  Unique  Samarth  identifier  mapped  to  the  Organisational  Unit  (OU)  
+[p14] Step  21:  Select  the  file  and  Click  on  the  “Upload  the  file”  button  -    Select  the  file  and  click  on  Upload  File  to  up
+[p15] Step  23:  Validation  of  the  students  -   Validate  the  students  by  selecting  them  from  the  list  and  clicking  Validate  to  en
+[p16] Step  24:  Allocation  of  the  students  -   Select  the  students  and  click  on  the  “Allocate”  but

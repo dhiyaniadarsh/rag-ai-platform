@@ -32,9 +32,50 @@ class ChatService:
         recent_user = [
             item["content"] for item in history if item.get("role") == "user" and item.get("content")
         ]
-        if not recent_user or len(question.split()) > 10:
+        if not recent_user:
             return question
         return f"{recent_user[-1]}\n{question}"
+
+    def _retrieve_with_history_fallback_sync(
+        self,
+        question: str,
+        history: list[dict],
+    ) -> RetrievalResult:
+        result = self.retrieval_service.retrieve_context(question)
+        if result.context.strip() or not history:
+            return result
+
+        combined_query = self._build_retrieval_query(question, history)
+        if combined_query == question:
+            return result
+        return self.retrieval_service.retrieve_context(combined_query)
+
+    async def _retrieve_with_history_fallback(
+        self,
+        question: str,
+        history: list[dict],
+    ) -> RetrievalResult:
+        result = await self._retrieve_async(question)
+        if result.context.strip() or not history:
+            return result
+
+        combined_query = self._build_retrieval_query(question, history)
+        if combined_query == question:
+            return result
+        return await self._retrieve_async(combined_query)
+
+    @staticmethod
+    def _is_no_answer(answer: str) -> bool:
+        normalized = " ".join((answer or "").casefold().split())
+        refusal = " ".join(NO_ANSWER_RESPONSE.casefold().rstrip(".").split())
+        trimmed = normalized.rstrip(" .!?")
+        if trimmed == refusal:
+            return True
+        return len(normalized.split()) <= 25 and refusal in normalized
+
+    @classmethod
+    def _sources_for_answer(cls, answer: str, sources: list[dict]) -> list[dict]:
+        return [] if cls._is_no_answer(answer) else sources
 
     async def _retrieve_async(self, query: str) -> RetrievalResult:
         if hasattr(self.retrieval_service, "aretrieve_context"):
@@ -110,8 +151,7 @@ class ChatService:
             conversation_id,
         )
 
-        retrieval_query = self._build_retrieval_query(question, history)
-        retrieval_result = await self._retrieve_async(retrieval_query)
+        retrieval_result = await self._retrieve_with_history_fallback(question, history)
 
         if not retrieval_result.context.strip():
             answer = NO_ANSWER_RESPONSE
@@ -125,6 +165,8 @@ class ChatService:
             )
             answer = await self._generate_async(prompt)
             sources = retrieval_result.sources
+
+        sources = self._sources_for_answer(answer, sources)
 
         latency_ms = int((time.perf_counter() - started) * 1000)
         message_id = await asyncio.to_thread(
@@ -166,8 +208,7 @@ class ChatService:
             },
         }
 
-        retrieval_query = self._build_retrieval_query(question, history)
-        retrieval_result = await self._retrieve_async(retrieval_query)
+        retrieval_result = await self._retrieve_with_history_fallback(question, history)
 
         if not retrieval_result.context.strip():
             yield {"event": "sources", "data": {"sources": []}}
@@ -193,7 +234,6 @@ class ChatService:
             }
             return
 
-        yield {"event": "sources", "data": {"sources": retrieval_result.sources}}
         prompt = self._build_prompt_with_optional_history(
             question=question,
             context=retrieval_result.context,
@@ -210,36 +250,39 @@ class ChatService:
             completed = True
         finally:
             full_answer = "".join(chunks).strip()
+            sources = self._sources_for_answer(full_answer, retrieval_result.sources)
             if full_answer and resolved_conversation_id is not None:
                 latency_ms = int((time.perf_counter() - started) * 1000)
                 message_id = await asyncio.to_thread(
                     self._save_assistant_message,
                     resolved_conversation_id,
                     full_answer if completed else f"{full_answer}\n\n_(stopped)_",
-                    retrieval_result.sources,
+                    sources,
                     latency_ms,
                 )
                 if completed:
+                    yield {"event": "sources", "data": {"sources": sources}}
                     yield {
                         "event": "done",
                         "data": {
                             "conversation_id": resolved_conversation_id,
                             "message_id": message_id,
                             "answer": full_answer,
-                            "sources": retrieval_result.sources,
+                            "sources": sources,
                             "model": settings.LLM_MODEL,
                             "latency_ms": latency_ms,
                         },
                     }
             elif completed:
                 latency_ms = int((time.perf_counter() - started) * 1000)
+                yield {"event": "sources", "data": {"sources": sources}}
                 yield {
                     "event": "done",
                     "data": {
                         "conversation_id": resolved_conversation_id,
                         "message_id": None,
                         "answer": full_answer,
-                        "sources": retrieval_result.sources,
+                        "sources": sources,
                         "model": settings.LLM_MODEL,
                         "latency_ms": latency_ms,
                     },
@@ -258,8 +301,7 @@ class ChatService:
             conversation_id,
         )
 
-        retrieval_query = self._build_retrieval_query(question, history)
-        retrieval_result = self.retrieval_service.retrieve_context(retrieval_query)
+        retrieval_result = self._retrieve_with_history_fallback_sync(question, history)
 
         if not retrieval_result.context.strip():
             answer = NO_ANSWER_RESPONSE
@@ -273,6 +315,8 @@ class ChatService:
             )
             answer = self.llm_service.generate_response(prompt)
             sources = retrieval_result.sources
+
+        sources = self._sources_for_answer(answer, sources)
 
         latency_ms = int((time.perf_counter() - started) * 1000)
         message_id = self._save_assistant_message(
@@ -312,8 +356,7 @@ class ChatService:
             },
         }
 
-        retrieval_query = self._build_retrieval_query(question, history)
-        retrieval_result = self.retrieval_service.retrieve_context(retrieval_query)
+        retrieval_result = self._retrieve_with_history_fallback_sync(question, history)
 
         if not retrieval_result.context.strip():
             yield {"event": "sources", "data": {"sources": []}}
@@ -338,7 +381,6 @@ class ChatService:
             }
             return
 
-        yield {"event": "sources", "data": {"sources": retrieval_result.sources}}
         prompt = self._build_prompt_with_optional_history(
             question=question,
             context=retrieval_result.context,
@@ -355,35 +397,38 @@ class ChatService:
             completed = True
         finally:
             full_answer = "".join(chunks).strip()
+            sources = self._sources_for_answer(full_answer, retrieval_result.sources)
             if full_answer and resolved_conversation_id is not None:
                 latency_ms = int((time.perf_counter() - started) * 1000)
                 message_id = self._save_assistant_message(
                     resolved_conversation_id,
                     full_answer if completed else f"{full_answer}\n\n_(stopped)_",
-                    retrieval_result.sources,
+                    sources,
                     latency_ms,
                 )
                 if completed:
+                    yield {"event": "sources", "data": {"sources": sources}}
                     yield {
                         "event": "done",
                         "data": {
                             "conversation_id": resolved_conversation_id,
                             "message_id": message_id,
                             "answer": full_answer,
-                            "sources": retrieval_result.sources,
+                            "sources": sources,
                             "model": settings.LLM_MODEL,
                             "latency_ms": latency_ms,
                         },
                     }
             elif completed:
                 latency_ms = int((time.perf_counter() - started) * 1000)
+                yield {"event": "sources", "data": {"sources": sources}}
                 yield {
                     "event": "done",
                     "data": {
                         "conversation_id": resolved_conversation_id,
                         "message_id": None,
                         "answer": full_answer,
-                        "sources": retrieval_result.sources,
+                        "sources": sources,
                         "model": settings.LLM_MODEL,
                         "latency_ms": latency_ms,
                     },

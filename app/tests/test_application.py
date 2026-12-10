@@ -416,8 +416,138 @@ def test_chat_service_orchestrates_memory_and_streaming(monkeypatch):
     assert calls["prompt_args"]["question"] == "question"
 
     events = list(service.stream_ask("question"))
-    assert [e["event"] for e in events] == ["start", "sources", "delta", "delta", "done"]
+    assert [e["event"] for e in events] == ["start", "delta", "delta", "sources", "done"]
+    assert events[-2]["data"]["sources"] == [{"source": "a.pdf", "page": 2, "chunk_index": 0}]
     assert events[-1]["data"]["answer"] == "part1 part2"
+
+
+class _SequenceRetrieval:
+    def __init__(self, results):
+        self.results = list(results)
+        self.queries = []
+
+    def retrieve_context(self, question):
+        self.queries.append(question)
+        return self.results.pop(0)
+
+
+class _AnswerLLM:
+    def __init__(self, answer):
+        self.answer = answer
+
+    def generate_response(self, prompt):
+        return self.answer
+
+    def stream_response(self, prompt):
+        yield self.answer
+
+
+def _chat_service_with_history(retrieval, answer, history):
+    service = chat_service.ChatService.__new__(chat_service.ChatService)
+    service.retrieval_service = retrieval
+    service.prompt_service = PromptService()
+    service.llm_service = _AnswerLLM(answer)
+    service.chat_repository = None
+    service._prepare_sync_chat_state = lambda question, conversation_id: (
+        "conversation-1",
+        history,
+        "user-message-1",
+    )
+    saved = []
+    service._save_assistant_message = lambda conversation_id, text, sources, latency_ms: (
+        saved.append((conversation_id, text, sources)) or "assistant-message-1"
+    )
+    return service, saved
+
+
+@pytest.mark.parametrize("async_path", [False, True])
+def test_followup_retrieves_standalone_question_first(async_path):
+    retrieval = _SequenceRetrieval(
+        [RetrievalResult("attendance instructions", [{"source": "attendance.pdf"}])]
+    )
+    history = [{"role": "user", "content": "How do I configure payroll?"}]
+    service, _ = _chat_service_with_history(retrieval, "Open Attendance.", history)
+
+    if async_path:
+        asyncio.run(service.aask("How about attendance?"))
+    else:
+        service.ask("How about attendance?")
+
+    assert retrieval.queries == ["How about attendance?"]
+
+
+@pytest.mark.parametrize("async_path", [False, True])
+def test_followup_retries_combined_query_only_after_empty_standalone(async_path):
+    retrieval = _SequenceRetrieval(
+        [
+            RetrievalResult("", []),
+            RetrievalResult("attendance instructions", [{"source": "attendance.pdf"}]),
+        ]
+    )
+    history = [{"role": "user", "content": "How do I configure payroll?"}]
+    service, _ = _chat_service_with_history(retrieval, "Open Attendance.", history)
+
+    if async_path:
+        asyncio.run(service.aask("How about attendance?"))
+    else:
+        service.ask("How about attendance?")
+
+    assert retrieval.queries == [
+        "How about attendance?",
+        "How do I configure payroll?\nHow about attendance?",
+    ]
+
+
+@pytest.mark.parametrize("method", ["ask", "stream_ask", "aask", "astream_ask"])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "I COULDN'T FIND THIS INFORMATION IN THE MANUAL",
+        "Sorry, I couldn't find this information in the manual. Please try another question.",
+    ],
+)
+def test_refusal_answers_have_no_sources_in_results_and_persistence(method, answer):
+    retrieval = _SequenceRetrieval(
+        [RetrievalResult("manual context", [{"source": "guide.pdf", "page": 2}])]
+    )
+    service, saved = _chat_service_with_history(retrieval, answer, [])
+
+    if method == "ask":
+        result = service.ask("Question?")
+        assert result.sources == []
+    elif method == "stream_ask":
+        events = list(service.stream_ask("Question?"))
+        assert [event["event"] for event in events] == ["start", "delta", "sources", "done"]
+        assert events[-2]["data"]["sources"] == []
+        assert events[-1]["data"]["sources"] == []
+    elif method == "aask":
+        result = asyncio.run(service.aask("Question?"))
+        assert result.sources == []
+    else:
+        events = asyncio.run(_collect_async_events(service.astream_ask("Question?")))
+        assert [event["event"] for event in events] == ["start", "delta", "sources", "done"]
+        assert events[-2]["data"]["sources"] == []
+        assert events[-1]["data"]["sources"] == []
+
+    assert saved[0][1] == answer
+    assert saved[0][2] == []
+
+
+def test_normal_streaming_answer_keeps_sources():
+    sources = [{"source": "guide.pdf", "page": 2}]
+    retrieval = _SequenceRetrieval([RetrievalResult("manual context", sources)])
+    service, saved = _chat_service_with_history(retrieval, "Open the setup page.", [])
+
+    events = list(service.stream_ask("Question?"))
+
+    assert [event["event"] for event in events] == ["start", "delta", "sources", "done"]
+    assert events[-2]["data"]["sources"] == sources
+    assert events[-1]["data"]["sources"] == sources
+    assert saved[0][2] == sources
+
+
+async def _collect_async_events(events):
+    return [event async for event in events]
 
 
 if __name__ == "__main__":
