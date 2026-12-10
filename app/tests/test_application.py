@@ -271,6 +271,57 @@ def test_retrieval_mmr_diversity_and_threshold(monkeypatch):
     assert all("score" in s and "snippet" in s for s in result.sources)
 
 
+def test_context_score_margin_filters_items_below_best_score(monkeypatch):
+    service = retrieval_service.RetrievalService.__new__(retrieval_service.RetrievalService)
+    selected = [
+        {"text": "best", "score": 0.91},
+        {"text": "near", "score": 0.87},
+        {"text": "far", "score": 0.80},
+    ]
+
+    monkeypatch.setattr(settings, "CONTEXT_SCORE_MARGIN", 0.05)
+    filtered = service._apply_score_margin(selected)
+    assert [item["text"] for item in filtered] == ["best", "near"]
+
+    monkeypatch.setattr(settings, "CONTEXT_SCORE_MARGIN", 0.0)
+    assert service._apply_score_margin(selected) is selected
+
+    missing_scores = [{"text": "scored", "score": 0.91}, {"text": "unscored"}]
+    monkeypatch.setattr(settings, "CONTEXT_SCORE_MARGIN", 0.05)
+    assert service._apply_score_margin(missing_scores) is missing_scores
+
+
+def test_retrieval_sources_remove_logical_pages_for_docx_only(monkeypatch):
+    service = retrieval_service.RetrievalService.__new__(retrieval_service.RetrievalService)
+    monkeypatch.setattr(settings, "CONTEXT_SCORE_MARGIN", 0.0)
+    results = {
+        "documents": [["DOCX text", "PDF text"]],
+        "metadatas": [[
+            {
+                "source": "guide.docx",
+                "file_type": "docx",
+                "page": 3,
+                "page_start": 2,
+                "page_end": 4,
+            },
+            {"source": "manual.pdf", "file_type": "pdf", "page": 7},
+        ]],
+        "embeddings": [[[1.0, 0.0], [0.9, 0.435889894]]],
+    }
+
+    result = service._finalize_results(
+        query_embedding=[1.0, 0.0],
+        results=results,
+        top_k=2,
+        lambda_mult=1.0,
+        min_score=0.0,
+    )
+
+    by_source = {source["source"]: source for source in result.sources}
+    assert not {"page", "page_start", "page_end"}.intersection(by_source["guide.docx"])
+    assert by_source["manual.pdf"]["page"] == 7
+
+
 def _naive_mmr(query_embedding, candidates, top_k, lambda_mult, min_score):
     def cos(a, b):
         va = np.asarray(a, dtype=np.float64)

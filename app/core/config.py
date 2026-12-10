@@ -46,6 +46,7 @@ class Settings:
     FETCH_K: int = int(os.getenv("FETCH_K", "12"))
     MMR_LAMBDA: float = float(os.getenv("MMR_LAMBDA", "0.65"))
     MIN_RELEVANCE_SCORE: float = float(os.getenv("MIN_RELEVANCE_SCORE", "0.20"))
+    CONTEXT_SCORE_MARGIN: float = float(os.getenv("CONTEXT_SCORE_MARGIN", "0.0"))
 
     MEMORY_WINDOW_TURNS: int = int(os.getenv("MEMORY_WINDOW_TURNS", "6"))
     MAX_HISTORY_CHARS: int = int(os.getenv("MAX_HISTORY_CHARS", "3000"))

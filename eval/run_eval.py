@@ -237,6 +237,7 @@ def main() -> None:
             "fetch_k": args.fetch_k,
             "mmr_lambda": args.mmr_lambda,
             "min_relevance_score": args.min_relevance_score,
+            "context_score_margin": settings.CONTEXT_SCORE_MARGIN,
         },
         "metrics": metrics,
         "results": rows,

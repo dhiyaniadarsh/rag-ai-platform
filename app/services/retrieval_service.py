@@ -140,6 +140,7 @@ class RetrievalService:
             lambda_mult=lambda_mult,
             min_score=min_score,
         )
+        selected = self._apply_score_margin(selected)
 
         unique_documents = [item["text"] for item in selected]
         unique_sources = []
@@ -147,6 +148,9 @@ class RetrievalService:
             metadata = item["metadata"]
             if metadata:
                 source_entry = dict(metadata)
+                if str(source_entry.get("file_type") or "").lower() == "docx":
+                    for key in ("page", "page_start", "page_end"):
+                        source_entry.pop(key, None)
                 if item.get("score") is not None:
                     source_entry["score"] = round(item["score"], 4)
                 snippet = " ".join(item["text"].split())[:220]
@@ -158,6 +162,16 @@ class RetrievalService:
         logger.info(f"Retrieved {len(unique_documents)} unique chunks via MMR.")
         context = "\n\n--------------------\n\n".join(unique_documents)
         return RetrievalResult(context=context, sources=unique_sources)
+
+    @staticmethod
+    def _apply_score_margin(selected: list[dict]) -> list[dict]:
+        margin = settings.CONTEXT_SCORE_MARGIN
+        if margin <= 0.0 or not selected or any(item.get("score") is None for item in selected):
+            return selected
+
+        max_score = max(item["score"] for item in selected)
+        cutoff = max_score - margin
+        return [item for item in selected if item["score"] >= cutoff]
 
     def _select_mmr(
         self,
