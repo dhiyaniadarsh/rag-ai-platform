@@ -4,6 +4,12 @@ const state = {
   isStreaming: false,
   abortController: null,
   feedbackTarget: null,
+  documents: [],
+  manualJobs: new Map(),
+  activeModal: null,
+  modalReturnFocus: null,
+  modalStack: [],
+  confirmResolver: null,
 };
 
 const els = {
@@ -18,6 +24,7 @@ const els = {
   healthStatus: document.getElementById("healthStatus"),
   healthText: document.getElementById("healthText"),
   modelMeta: document.getElementById("modelMeta"),
+  welcomeSubtitle: document.getElementById("welcomeSubtitle"),
   activeChatTitle: document.getElementById("activeChatTitle"),
   refreshStatusBtn: document.getElementById("refreshStatusBtn"),
   errorBanner: document.getElementById("errorBanner"),
@@ -46,6 +53,12 @@ const els = {
   syncAllBtn: document.getElementById("syncAllBtn"),
   jobStatusBar: document.getElementById("jobStatusBar"),
   documentsList: document.getElementById("documentsList"),
+  manualSearchInput: document.getElementById("manualSearchInput"),
+  manualCountText: document.getElementById("manualCountText"),
+  confirmDeleteModal: document.getElementById("confirmDeleteModal"),
+  confirmDeleteMessage: document.getElementById("confirmDeleteMessage"),
+  cancelDeleteBtn: document.getElementById("cancelDeleteBtn"),
+  confirmDeleteBtn: document.getElementById("confirmDeleteBtn"),
   feedbackModal: document.getElementById("feedbackModal"),
   closeFeedbackBtn: document.getElementById("closeFeedbackBtn"),
   cancelFeedbackBtn: document.getElementById("cancelFeedbackBtn"),
@@ -169,17 +182,19 @@ async function loadStatus() {
       fetch("/health/ready").then((r) => r.json()),
       apiJson("/api/v1/info"),
     ]);
-    els.manualCountBadge.textContent = info.manual_count ?? 0;
+    const manualCount = Number(info.manual_count ?? 0);
+    els.manualCountBadge.textContent = manualCount;
+    els.welcomeSubtitle.textContent = `Answers come from ${manualCount} official Samarth eGov manuals, with the source shown for every answer.`;
     els.modelMeta.textContent = `${info.llm_model} • ${info.chunk_count} chunks`;
 
     const ollamaStatus = ready?.checks?.ollama?.status;
     els.healthStatus.className = "health-pill";
     if (ready.status === "ready" && ollamaStatus === "ok") {
       els.healthStatus.classList.add("ready");
-      els.healthText.textContent = "System ready";
+      els.healthText.textContent = `System ready · ${manualCount} manuals`;
     } else if (ready.status === "ready") {
       els.healthStatus.classList.add("degraded");
-      els.healthText.textContent = "Ollama unreachable";
+      els.healthText.textContent = `Ollama unreachable · ${manualCount} manuals`;
     } else {
       els.healthStatus.classList.add("error");
       els.healthText.textContent = "Backend degraded";
@@ -394,14 +409,78 @@ async function sendFeedback(msg, rating, comment, footerEl) {
 function openFeedbackModal(msg, rating, footerEl) {
   state.feedbackTarget = { msg, rating, footerEl };
   els.feedbackCommentInput.value = "";
-  els.feedbackModal.classList.remove("hidden");
-  els.feedbackCommentInput.focus();
+  openAccessibleModal(els.feedbackModal, els.feedbackCommentInput);
 }
 
 function closeFeedbackModal() {
   state.feedbackTarget = null;
-  els.feedbackModal.classList.add("hidden");
+  closeAccessibleModal(els.feedbackModal);
 }
+
+function openAccessibleModal(modal, initialFocus) {
+  if (state.activeModal && state.activeModal !== modal) {
+    state.modalStack.push({ modal: state.activeModal, returnFocus: state.modalReturnFocus });
+  }
+  state.modalReturnFocus = document.activeElement;
+  state.activeModal = modal;
+  modal.classList.remove("hidden");
+  const target = initialFocus || modal.querySelector("button, input, textarea, [tabindex]:not([tabindex='-1'])");
+  (target || modal.querySelector(".modal-card") || modal).focus();
+}
+
+function closeAccessibleModal(modal) {
+  if (!modal || modal.classList.contains("hidden")) return;
+  modal.classList.add("hidden");
+  const returnFocus = state.modalReturnFocus;
+  if (state.activeModal === modal) {
+    const previous = state.modalStack.pop();
+    state.activeModal = previous?.modal || null;
+    state.modalReturnFocus = previous?.returnFocus || null;
+  }
+  if (returnFocus && typeof returnFocus.focus === "function") returnFocus.focus();
+}
+
+function closeActiveModal() {
+  if (!state.activeModal) return;
+  const modal = state.activeModal;
+  if (modal === els.confirmDeleteModal && state.confirmResolver) {
+    const resolve = state.confirmResolver;
+    state.confirmResolver = null;
+    closeAccessibleModal(modal);
+    resolve(false);
+    return;
+  }
+  if (modal === els.feedbackModal) state.feedbackTarget = null;
+  closeAccessibleModal(modal);
+}
+
+document.addEventListener("keydown", (event) => {
+  const modal = state.activeModal;
+  if (!modal) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeActiveModal();
+    return;
+  }
+  if (event.key !== "Tab") return;
+  const focusable = Array.from(modal.querySelectorAll(
+    "button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])"
+  )).filter((item) => item.getClientRects().length > 0);
+  if (!focusable.length) {
+    event.preventDefault();
+    modal.querySelector(".modal-card")?.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+    event.preventDefault();
+    first.focus();
+  }
+});
 
 async function openPdfPreview(src) {
   const filename = src.source || src.filename;
@@ -589,121 +668,266 @@ async function sendQuestion(question) {
 }
 
 // Documents Modal
+// Manuals window refresh and presentation helpers.
+function formatBytes(bytes) {
+  if (!bytes) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / Math.pow(1024, index)).toFixed(index < 2 ? 0 : 1)} ${units[index]}`;
+}
+
 async function openDocsModal() {
-  els.docsModal.classList.remove("hidden");
+  openAccessibleModal(els.docsModal, els.closeDocsBtn);
   await loadDocuments();
 }
 
 function closeDocsModal() {
-  els.docsModal.classList.add("hidden");
-}
-
-function formatBytes(bytes) {
-  if (!bytes) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
-  return `${(bytes / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
+  closeAccessibleModal(els.docsModal);
 }
 
 async function loadDocuments() {
   const data = await apiJson("/api/v1/documents");
-  const docs = data.documents || [];
-  els.manualCountBadge.textContent = docs.length;
-  els.documentsList.innerHTML = "";
+  state.documents = data.documents || [];
+  els.manualCountBadge.textContent = state.documents.length;
+  renderDocuments();
+}
 
-  if (docs.length === 0) {
-    els.documentsList.innerHTML = '<div class="modal-sub">No PDF manuals found yet. Upload one above to begin.</div>';
+function manualTitle(filename) {
+  return String(filename || "").replace(/^[_\s]+/, "").replace(/\.[^.]+$/, "");
+}
+
+function renderDocuments() {
+  const docs = state.documents;
+  const query = els.manualSearchInput.value.trim().toLocaleLowerCase();
+  const filtered = docs.filter((doc) => manualTitle(doc.filename).toLocaleLowerCase().includes(query));
+  els.manualCountText.textContent = query
+    ? `${filtered.length} of ${docs.length} manuals`
+    : `${docs.length} ${docs.length === 1 ? "manual" : "manuals"}`;
+  els.documentsList.replaceChildren();
+
+  const visibleDocs = [...filtered];
+  for (const [filename, job] of state.manualJobs) {
+    if (!docs.some((doc) => doc.filename === filename) && manualTitle(filename).toLocaleLowerCase().includes(query)) {
+      visibleDocs.unshift({ filename, file_type: job.fileType, file_size: job.fileSize, status: job.status, __job: job });
+    }
+  }
+  if (!visibleDocs.length) {
+    const empty = document.createElement("div");
+    empty.className = "modal-sub";
+    empty.textContent = docs.length === 0 ? "No manuals found yet. Upload one above to begin." : "No manuals match your search.";
+    els.documentsList.appendChild(empty);
     return;
   }
 
-  for (const doc of docs) {
+  for (const doc of visibleDocs) {
+    const filename = doc.filename;
+    const title = manualTitle(filename);
+    const fileType = (doc.file_type || String(filename).split(".").pop() || "pdf").toUpperCase();
+    const job = doc.__job || state.manualJobs.get(filename);
     const row = document.createElement("div");
     row.className = "doc-row";
 
     const info = document.createElement("div");
     info.className = "doc-info";
-    info.innerHTML = `
-      <div class="doc-name">${escapeHtml(doc.filename)}</div>
-      <div class="doc-meta">${escapeHtml((doc.file_type || "pdf").toUpperCase())} • ${formatBytes(doc.file_size)} • ${doc.page_count || 0} pages • ${doc.chunk_count || 0} chunks</div>
-    `;
+    const name = document.createElement("div");
+    name.className = "doc-name";
+    name.textContent = title;
+    name.title = filename;
+    info.appendChild(name);
+
+    const meta = document.createElement("div");
+    meta.className = "doc-meta";
+    const parts = [fileType, formatBytes(doc.file_size)];
+    if (fileType === "PDF") {
+      const pages = Number(doc.page_count) || 0;
+      parts.push(`${pages} ${pages === 1 ? "page" : "pages"}`);
+    }
+    meta.textContent = parts.join(" · ");
+    info.appendChild(meta);
+
+    if (!job) {
+      const details = document.createElement("details");
+      details.className = "doc-details";
+      const summary = document.createElement("summary");
+      summary.textContent = "Details";
+      const chunkCount = document.createElement("span");
+      chunkCount.textContent = `${doc.chunk_count || 0} chunks`;
+      details.append(summary, chunkCount);
+      info.appendChild(details);
+    }
 
     const controls = document.createElement("div");
     controls.className = "doc-controls";
-
     const badge = document.createElement("span");
-    badge.className = `doc-status ${doc.status || "pending"}`;
-    badge.textContent = doc.status || "pending";
+    badge.className = `doc-status ${job?.status === "failed" ? "failed" : job ? "pending" : (doc.status || "pending")}`;
+    badge.textContent = job
+      ? `${job.status === "failed" ? "failed" : "indexing"}${job.stage ? ` · ${job.stage}` : ""}`
+      : (doc.status || "pending");
+    badge.setAttribute("role", "status");
+    controls.appendChild(badge);
+    if (job && job.status !== "failed") {
+      const progress = document.createElement("progress");
+      progress.className = "doc-progress";
+      progress.max = 100;
+      progress.value = job.progress || 0;
+      progress.setAttribute("aria-label", `Indexing progress for ${filename}`);
+      controls.appendChild(progress);
+    }
+
+    if (doc.__job && job?.status === "failed") {
+      row.classList.add("doc-row-job");
+      const error = document.createElement("div");
+      error.className = "doc-job-error";
+      error.setAttribute("role", "alert");
+      error.textContent = job.error || "The manual could not be indexed.";
+      row.append(info, controls, error);
+      els.documentsList.appendChild(row);
+      continue;
+    }
+
+    if (job?.status === "failed") {
+      const error = document.createElement("div");
+      error.className = "doc-job-error";
+      error.setAttribute("role", "alert");
+      error.textContent = job.error || "The manual could not be indexed.";
+      row.appendChild(error);
+    }
+
+    row.append(info, controls);
+    if (job && job.status !== "failed") {
+      els.documentsList.appendChild(row);
+      continue;
+    }
 
     const previewBtn = document.createElement("button");
+    previewBtn.type = "button";
     previewBtn.className = "ghost-btn";
     previewBtn.textContent = "View";
+    previewBtn.setAttribute("aria-label", `View ${title}`);
     previewBtn.onclick = () => {
       closeDocsModal();
-      openPdfPreview({ source: doc.filename, page: 1 });
+      openPdfPreview({ source: filename, page: 1 });
     };
 
     const reingestBtn = document.createElement("button");
+    reingestBtn.type = "button";
     reingestBtn.className = "secondary-btn";
     reingestBtn.textContent = "Re-index";
+    reingestBtn.setAttribute("data-admin-only", "");
     reingestBtn.onclick = async () => {
-      const job = await apiJson(`/api/v1/documents/${encodeURIComponent(doc.filename)}/reingest`, {
-        method: "POST",
-      });
-      await pollJob(job.job_id);
+      try {
+        const result = await apiJson(`/api/v1/documents/${encodeURIComponent(filename)}/reingest`, { method: "POST" });
+        await pollJob(result.job_id, { filename, fileSize: doc.file_size, fileType: fileType.toLowerCase() });
+      } catch (error) {
+        showJobError(filename, error.message, doc);
+      }
     };
 
     const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
     deleteBtn.className = "ghost-btn";
     deleteBtn.textContent = "Delete";
+    deleteBtn.setAttribute("aria-label", `Delete ${title}`);
+    deleteBtn.setAttribute("data-admin-only", "");
     deleteBtn.style.color = "var(--danger)";
     deleteBtn.onclick = async () => {
-      if (!confirm(`Delete "${doc.filename}" and its vector index?`)) return;
-      await apiJson(`/api/v1/documents/${encodeURIComponent(doc.filename)}`, {
-        method: "DELETE",
-      });
-      await Promise.all([loadDocuments(), loadStatus()]);
+      if (!await confirmManualDelete(title)) return;
+      try {
+        await apiJson(`/api/v1/documents/${encodeURIComponent(filename)}`, { method: "DELETE" });
+        await Promise.all([loadDocuments(), loadStatus()]);
+      } catch (error) {
+        showError(`Could not delete ${title}: ${error.message}`);
+      }
     };
 
-    controls.append(badge, previewBtn, reingestBtn, deleteBtn);
-    row.append(info, controls);
+    controls.append(previewBtn, reingestBtn, deleteBtn);
     els.documentsList.appendChild(row);
   }
 }
 
+function confirmManualDelete(title) {
+  els.confirmDeleteMessage.textContent = `Delete ${title} permanently? Answers will no longer use it.`;
+  openAccessibleModal(els.confirmDeleteModal, els.cancelDeleteBtn);
+  return new Promise((resolve) => { state.confirmResolver = resolve; });
+}
+
+function showJobError(filename, message, doc = {}) {
+  state.manualJobs.set(filename, {
+    status: "failed", stage: "failed", error: explainUploadError(message, filename),
+    fileSize: doc.file_size || 0, fileType: doc.file_type || String(filename).split(".").pop(),
+  });
+  renderDocuments();
+}
+
+function explainUploadError(message, filename) {
+  const lower = String(message || "").toLocaleLowerCase();
+  if (lower.includes("unsupported") || lower.includes("format")) return "Unsupported file type. Choose a PDF or DOCX manual.";
+  if (lower.includes("empty")) return "The file is empty.";
+  if (lower.includes("no extractable text") || lower.includes("no text")) {
+    return filename.toLowerCase().endsWith(".pdf") ? "This PDF has no text layer. Upload a text-based PDF." : "This DOCX contains no readable text.";
+  }
+  return message || "The manual could not be uploaded.";
+}
+
 async function uploadPdfFile(file) {
   if (!file) return;
+  const fileType = String(file.name).split(".").pop().toLowerCase();
+  els.jobStatusBar.classList.remove("hidden");
+  if (!["pdf", "docx"].includes(fileType)) {
+    els.jobStatusBar.textContent = "Upload failed: Unsupported file type. Choose a PDF or DOCX manual.";
+    return;
+  }
+  if (!file.size) {
+    els.jobStatusBar.textContent = "Upload failed: The selected file is empty.";
+    return;
+  }
+  state.manualJobs.set(file.name, { status: "uploading", stage: "uploading", progress: 5, fileSize: file.size, fileType });
+  renderDocuments();
   const formData = new FormData();
   formData.append("file", file);
-  els.jobStatusBar.classList.remove("hidden");
   els.jobStatusBar.textContent = `Uploading ${file.name}...`;
-
   try {
-    const job = await apiJson("/api/v1/documents/upload", {
-      method: "POST",
-      body: formData,
-    });
-    await pollJob(job.job_id);
-  } catch (err) {
-    els.jobStatusBar.textContent = `Upload failed: ${err.message}`;
+    const job = await apiJson("/api/v1/documents/upload", { method: "POST", body: formData });
+    await pollJob(job.job_id, { filename: job.filename || file.name, fileSize: file.size, fileType });
+  } catch (error) {
+    const message = explainUploadError(error.message, file.name);
+    els.jobStatusBar.textContent = `Upload failed: ${message}`;
+    showJobError(file.name, message, { file_size: file.size, file_type: fileType });
   }
 }
 
-async function pollJob(jobId) {
+async function pollJob(jobId, fileInfo = {}) {
   els.jobStatusBar.classList.remove("hidden");
-  for (let i = 0; i < 120; i++) {
+  for (let attempt = 0; attempt < 120; attempt++) {
     const job = await apiJson(`/api/v1/jobs/${jobId}`);
-    els.jobStatusBar.textContent = `Job status: ${job.status} (${job.stage}) — ${job.chunks_indexed} chunks`;
+    const filename = fileInfo.filename || job.filename;
+    const progress = job.total_files
+      ? Math.min(100, Math.round(((job.processed_files || 0) / job.total_files) * 100))
+      : (job.status === "completed" ? 100 : 35);
+    if (filename) {
+      state.manualJobs.set(filename, {
+        status: job.status, stage: job.stage, progress,
+        fileSize: fileInfo.fileSize || 0,
+        fileType: fileInfo.fileType || String(filename).split(".").pop().toLowerCase(),
+        error: job.status === "failed" ? explainUploadError(job.error_message, filename) : "",
+      });
+      renderDocuments();
+      els.jobStatusBar.textContent = `${manualTitle(filename)}: ${job.status === "completed" ? "complete" : job.status === "failed" ? explainUploadError(job.error_message, filename) : job.stage || "processing"}`;
+    } else {
+      els.jobStatusBar.textContent = `Syncing manuals: ${job.processed_files || 0} of ${job.total_files || 0} files`;
+    }
     if (job.status === "completed") {
+      if (filename) state.manualJobs.delete(filename);
       await Promise.all([loadDocuments(), loadStatus()]);
       return;
     }
     if (job.status === "failed") {
-      els.jobStatusBar.textContent = `Ingestion failed: ${job.error_message || "Unknown error"}`;
       await loadDocuments();
       return;
     }
-    await new Promise((r) => setTimeout(r, 800));
+    await new Promise((resolve) => setTimeout(resolve, 800));
   }
+  if (fileInfo.filename) showJobError(fileInfo.filename, "Indexing is taking longer than expected.", fileInfo);
 }
 
 // Event bindings
@@ -727,9 +951,28 @@ els.pdfFileInput.onchange = () => {
   els.pdfFileInput.value = "";
 };
 els.syncAllBtn.onclick = async () => {
-  const job = await apiJson("/api/v1/documents/ingest", { method: "POST" });
-  await pollJob(job.job_id);
+  try {
+    const job = await apiJson("/api/v1/documents/ingest", { method: "POST" });
+    await pollJob(job.job_id);
+  } catch (err) {
+    els.jobStatusBar.classList.remove("hidden");
+    els.jobStatusBar.textContent = `Sync failed: ${err.message}`;
+  }
 };
+els.manualSearchInput.oninput = renderDocuments;
+els.cancelDeleteBtn.onclick = closeActiveModal;
+els.confirmDeleteBtn.onclick = () => {
+  if (!state.confirmResolver) return;
+  const resolve = state.confirmResolver;
+  state.confirmResolver = null;
+  closeAccessibleModal(els.confirmDeleteModal);
+  resolve(true);
+};
+for (const modal of [els.docsModal, els.feedbackModal, els.confirmDeleteModal]) {
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) closeActiveModal();
+  });
+}
 
 els.uploadZone.ondragover = (e) => {
   e.preventDefault();
@@ -754,7 +997,10 @@ els.submitFeedbackBtn.onclick = async () => {
 };
 
 document.querySelectorAll(".starter-card").forEach((btn) => {
-  btn.onclick = () => sendQuestion(btn.dataset.prompt || "");
+  btn.onclick = () => {
+    els.questionInput.value = btn.dataset.prompt || "";
+    els.chatForm.requestSubmit();
+  };
 });
 
 els.chatForm.onsubmit = (e) => {

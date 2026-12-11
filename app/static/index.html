@@ -17,7 +17,7 @@
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">S</div>
           <div>
-            <div class="brand-title">Samarth eGov AI</div>
+            <div class="brand-title">Samarth eGov AI <span class="pilot-badge" title="Pilot version. Please give feedback with the thumbs buttons." aria-label="Pilot version. Please give feedback with the thumbs buttons.">Pilot</span></div>
             <div class="brand-sub">Manual RAG Assistant</div>
           </div>
         </div>
@@ -41,7 +41,10 @@
           <span class="status-dot"></span>
           <span id="healthText">Checking status...</span>
         </div>
-        <div id="modelMeta" class="model-meta"></div>
+        <details id="systemDetails" class="system-details">
+          <summary>Details</summary>
+          <div id="modelMeta" class="model-meta"></div>
+        </details>
       </div>
     </aside>
 
@@ -66,22 +69,31 @@
         <div id="welcomeState" class="welcome-state">
           <div class="welcome-badge">Grounded in Local Samarth eGov Manuals</div>
           <h2>Ask anything about Samarth eGov workflows</h2>
-          <p>
-            Answers are retrieved from your indexed PDF manuals with MMR diversity and
-            page-level citations you can inspect in one click.
-          </p>
+          <p id="welcomeSubtitle">Answers come from 0 official Samarth eGov manuals, with the source shown for every answer.</p>
           <div class="starter-grid">
-            <button class="starter-card" data-prompt="How do I import students into the Samarth portal?">
+            <button class="starter-card" data-prompt="How do I check the progress of result processing?">
+              <strong>Result Processing</strong>
+              <span>Check progress and queue status</span>
+            </button>
+            <button class="starter-card" data-prompt="How do I allocate an exam center to a programme along with a schedule?">
+              <strong>Exam Centers</strong>
+              <span>Allocate centers with a schedule</span>
+            </button>
+            <button class="starter-card" data-prompt="How do I add evaluation grade letters?">
+              <strong>Grading Setup</strong>
+              <span>Add grade letters and map them</span>
+            </button>
+            <button class="starter-card" data-prompt="How does a student upload their photo and signature on the student portal?">
+              <strong>Student Portal</strong>
+              <span>Upload photo and signature</span>
+            </button>
+            <button class="starter-card" data-prompt="How do I import students and map them to programmes?">
               <strong>Import Students</strong>
-              <span>Step-by-step steps for importing student records</span>
+              <span>Import and map to programmes</span>
             </button>
-            <button class="starter-card" data-prompt="How do I map imported students to programmes?">
-              <strong>Programme Mapping</strong>
-              <span>Map students to academic programmes at the institute</span>
-            </button>
-            <button class="starter-card" data-prompt="What mandatory fields or validations apply during student import?">
-              <strong>Import Validations</strong>
-              <span>Required template columns and common checks</span>
+            <button class="starter-card" data-prompt="Result process hone ke baad queue status kahan dekhein?">
+              <strong>Hinglish mein poochho</strong>
+              <span>Ask in Hindi-English</span>
             </button>
           </div>
         </div>
@@ -103,7 +115,7 @@
           </div>
         </form>
         <div class="composer-hint">
-          Responses are strictly grounded in uploaded manuals. Click any source citation to verify the PDF page.
+          Answers are based only on the uploaded manuals. Please verify critical steps in the cited manual.
         </div>
       </footer>
     </main>
@@ -128,37 +140,42 @@
 
   <!-- Documents / Manuals Modal -->
   <div id="docsModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="docsModalTitle">
-    <div class="modal-card">
+    <div class="modal-card" tabindex="-1">
       <div class="modal-header">
         <div>
           <h2 id="docsModalTitle">Samarth eGov Manuals</h2>
-          <p class="modal-sub">Upload PDF or DOCX manuals, track indexing progress, or manage existing knowledge files.</p>
+          <p class="modal-sub">Manage the manuals used by the assistant.</p>
         </div>
         <button id="closeDocsBtn" class="icon-btn" aria-label="Close manuals manager">✕</button>
       </div>
 
-      <div class="upload-zone" id="uploadZone">
+      <div class="upload-zone" id="uploadZone" data-admin-only>
         <input id="pdfFileInput" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
         <div class="upload-zone-inner">
           <div>
-            <strong>Upload a PDF or DOCX manual</strong>
-            <p>Drag &amp; drop a PDF/DOCX here or choose a file to extract, chunk, and index into ChromaDB.</p>
+            <strong>Upload a manual</strong>
+            <p>Upload a PDF or DOCX manual. It will be added to the assistant's knowledge automatically.</p>
           </div>
           <div class="upload-actions">
-            <button id="chooseFileBtn" type="button" class="primary-btn">Choose File</button>
-            <button id="syncAllBtn" type="button" class="secondary-btn">Sync Folder</button>
+            <button id="chooseFileBtn" type="button" class="primary-btn" data-admin-only>Choose File</button>
+            <button id="syncAllBtn" type="button" class="secondary-btn" data-admin-only title="Add any new files from the manuals folder.">Sync Folder</button>
           </div>
         </div>
         <div id="jobStatusBar" class="job-status hidden"></div>
       </div>
 
+      <div class="manual-list-header">
+        <label for="manualSearchInput">Search manuals</label>
+        <input id="manualSearchInput" type="search" placeholder="Search by title" />
+        <span id="manualCountText" class="manual-count-text" aria-live="polite">0 manuals</span>
+      </div>
       <div id="documentsList" class="documents-list"></div>
     </div>
   </div>
 
   <!-- Feedback Note Modal -->
   <div id="feedbackModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle">
-    <div class="modal-card modal-card-sm">
+    <div class="modal-card modal-card-sm" tabindex="-1">
       <div class="modal-header">
         <h2 id="feedbackModalTitle">Share Feedback</h2>
         <button id="closeFeedbackBtn" class="icon-btn" aria-label="Close feedback dialog">✕</button>
@@ -168,6 +185,19 @@
       <div class="modal-footer">
         <button id="cancelFeedbackBtn" type="button" class="secondary-btn">Cancel</button>
         <button id="submitFeedbackBtn" type="button" class="primary-btn">Submit</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmDeleteModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirmDeleteTitle" aria-describedby="confirmDeleteMessage">
+    <div class="modal-card modal-card-sm" tabindex="-1">
+      <div class="modal-header">
+        <h2 id="confirmDeleteTitle">Delete manual?</h2>
+      </div>
+      <p id="confirmDeleteMessage" class="modal-sub"></p>
+      <div class="modal-footer">
+        <button id="cancelDeleteBtn" type="button" class="secondary-btn">Cancel</button>
+        <button id="confirmDeleteBtn" type="button" class="danger-btn">Delete</button>
       </div>
     </div>
   </div>
