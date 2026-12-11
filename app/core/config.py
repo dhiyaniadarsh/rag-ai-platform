@@ -20,6 +20,9 @@ class Settings:
     BASE_DIR: Path = BASE_DIR
     DATA_DIR: Path = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data" / "manuals")))
     CHROMA_DIR: Path = Path(os.getenv("CHROMA_DIR", str(BASE_DIR / "chroma_db")))
+    KEYWORD_INDEX_PATH: Path = Path(
+        os.getenv("KEYWORD_INDEX_PATH", str(BASE_DIR / "data" / "keyword_index.sqlite3"))
+    )
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
         f"sqlite:///{(BASE_DIR / 'data' / 'samarth_ai.db').as_posix()}",
@@ -47,6 +50,9 @@ class Settings:
     MMR_LAMBDA: float = float(os.getenv("MMR_LAMBDA", "0.65"))
     MIN_RELEVANCE_SCORE: float = float(os.getenv("MIN_RELEVANCE_SCORE", "0.20"))
     CONTEXT_SCORE_MARGIN: float = float(os.getenv("CONTEXT_SCORE_MARGIN", "0.0"))
+    HYBRID_RETRIEVAL_ENABLED: bool = os.getenv("HYBRID_RETRIEVAL_ENABLED", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
 
     MEMORY_WINDOW_TURNS: int = int(os.getenv("MEMORY_WINDOW_TURNS", "6"))
     MAX_HISTORY_CHARS: int = int(os.getenv("MAX_HISTORY_CHARS", "3000"))

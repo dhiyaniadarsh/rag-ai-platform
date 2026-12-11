@@ -62,19 +62,21 @@ class PromptService:
                 continue
 
             source_name = source.get("source")
-            chunk_index = source.get("chunk_index")
             page = source.get("page")
             section = source.get("section")
 
             if not source_name:
                 continue
 
+            file_type = str(source.get("file_type") or "").strip().casefold()
+            if not file_type:
+                file_type = "docx" if str(source_name).casefold().endswith(".docx") else ""
+
             details = []
-            if section:
-                details.append(f"Section: {section}")
-            if chunk_index is not None:
-                details.append(f"Chunk {chunk_index}")
-            if page is not None:
+            section_text = str(section).strip() if section is not None else ""
+            if section_text and not section_text.isdigit():
+                details.append(f"Section: {section_text}")
+            if page is not None and file_type != "docx":
                 details.append(f"Page {page}")
 
             if details:

@@ -6,6 +6,7 @@ from app.core.logger import logger
 from app.embeddings.embedding_service import EmbeddingService
 from app.models import RetrievalResult
 from app.repositories.chroma_repository import ChromaRepository
+from app.repositories.keyword_index import identifier_tokens, rrf_fuse
 
 
 class RetrievalService:
@@ -31,11 +32,19 @@ class RetrievalService:
         query_embedding = self.embedding_service.generate_embedding(question)
 
         logger.info("Searching similar chunks...")
-        results = self.repository.similarity_search(
-            query_embedding=query_embedding,
-            top_k=resolved_top_k,
-            fetch_k=resolved_fetch_k,
-        )
+        if settings.HYBRID_RETRIEVAL_ENABLED:
+            results = self._hybrid_search(
+                question,
+                query_embedding,
+                resolved_top_k,
+                resolved_fetch_k,
+            )
+        else:
+            results = self.repository.similarity_search(
+                query_embedding=query_embedding,
+                top_k=resolved_top_k,
+                fetch_k=resolved_fetch_k,
+            )
 
         return self._finalize_results(
             query_embedding=query_embedding,
@@ -67,12 +76,21 @@ class RetrievalService:
             )
 
         logger.info("Searching similar chunks...")
-        results = await asyncio.to_thread(
-            self.repository.similarity_search,
-            query_embedding=query_embedding,
-            top_k=resolved_top_k,
-            fetch_k=resolved_fetch_k,
-        )
+        if settings.HYBRID_RETRIEVAL_ENABLED:
+            results = await asyncio.to_thread(
+                self._hybrid_search,
+                question,
+                query_embedding,
+                resolved_top_k,
+                resolved_fetch_k,
+            )
+        else:
+            results = await asyncio.to_thread(
+                self.repository.similarity_search,
+                query_embedding=query_embedding,
+                top_k=resolved_top_k,
+                fetch_k=resolved_fetch_k,
+            )
 
         return await asyncio.to_thread(
             self._finalize_results,
@@ -96,6 +114,86 @@ class RetrievalService:
         resolved_min_score = min_score if min_score is not None else settings.MIN_RELEVANCE_SCORE
         return resolved_top_k, resolved_fetch_k, resolved_lambda, resolved_min_score
 
+    def _hybrid_search(
+        self,
+        question: str,
+        query_embedding: list[float],
+        top_k: int,
+        fetch_k: int,
+    ) -> dict:
+        vector_results = self.repository.similarity_search(
+            query_embedding=query_embedding,
+            top_k=top_k,
+            fetch_k=fetch_k,
+        )
+        keyword_index = self.repository.keyword_index
+        keyword_hits = keyword_index.search(question, k=fetch_k)
+        keyword_ids = [chunk_id for chunk_id, _score in keyword_hits]
+
+        identifiers = identifier_tokens(question)
+        bypass_hits = (
+            keyword_index.search(question, k=fetch_k, tokens=identifiers)
+            if identifiers
+            else []
+        )
+        identifier_bypass_ids = {chunk_id for chunk_id, _score in bypass_hits}
+
+        id_groups = vector_results.get("ids") or []
+        vector_ids = id_groups[0] if id_groups else []
+        fused_scores = rrf_fuse([vector_ids, keyword_ids], k=60)
+        ranked_ids = sorted(fused_scores, key=fused_scores.__getitem__, reverse=True)
+
+        documents_group = vector_results.get("documents") or []
+        documents = documents_group[0] if documents_group else []
+        metadatas_group = vector_results.get("metadatas") or []
+        metadatas = metadatas_group[0] if metadatas_group else []
+        embeddings_group = vector_results.get("embeddings") or []
+        embeddings = embeddings_group[0] if embeddings_group else []
+
+        records = {}
+        for index, chunk_id in enumerate(vector_ids):
+            if chunk_id is None or index >= len(documents):
+                continue
+            records[chunk_id] = {
+                "document": documents[index],
+                "metadata": metadatas[index] if index < len(metadatas) else None,
+                "embedding": embeddings[index] if index < len(embeddings) else None,
+            }
+
+        missing_ids = [chunk_id for chunk_id in ranked_ids if chunk_id not in records]
+        if missing_ids:
+            fetched = self.repository.collection.get(
+                ids=missing_ids,
+                include=["documents", "metadatas", "embeddings"],
+            )
+            fetched_ids = fetched.get("ids") or []
+            fetched_documents = fetched.get("documents") or []
+            fetched_metadatas = fetched.get("metadatas") or []
+            fetched_embeddings = fetched.get("embeddings")
+            if fetched_embeddings is None:
+                fetched_embeddings = []
+            for index, chunk_id in enumerate(fetched_ids):
+                if index >= len(fetched_documents):
+                    continue
+                records[chunk_id] = {
+                    "document": fetched_documents[index],
+                    "metadata": fetched_metadatas[index]
+                    if index < len(fetched_metadatas)
+                    else None,
+                    "embedding": fetched_embeddings[index]
+                    if index < len(fetched_embeddings)
+                    else None,
+                }
+
+        ordered_ids = [chunk_id for chunk_id in ranked_ids if chunk_id in records]
+        return {
+            "ids": [ordered_ids],
+            "documents": [[records[chunk_id]["document"] for chunk_id in ordered_ids]],
+            "metadatas": [[records[chunk_id]["metadata"] for chunk_id in ordered_ids]],
+            "embeddings": [[records[chunk_id]["embedding"] for chunk_id in ordered_ids]],
+            "identifier_bypass_ids": identifier_bypass_ids,
+        }
+
     def _finalize_results(
         self,
         query_embedding: list[float],
@@ -111,6 +209,10 @@ class RetrievalService:
 
         metadata_groups = results.get("metadatas") or []
         metadatas = metadata_groups[0] if metadata_groups else []
+
+        ids_groups = results.get("ids") or []
+        chunk_ids = ids_groups[0] if ids_groups else []
+        identifier_bypass_ids = set(results.get("identifier_bypass_ids") or [])
 
         embedding_groups = results.get("embeddings") or []
         embeddings = embedding_groups[0] if embedding_groups else []
@@ -130,6 +232,8 @@ class RetrievalService:
                     "text": document,
                     "metadata": dict(metadata) if metadata else None,
                     "embedding": embedding,
+                    "identifier_bypass": index < len(chunk_ids)
+                    and chunk_ids[index] in identifier_bypass_ids,
                 }
             )
 
@@ -201,7 +305,12 @@ class RetrievalService:
         norm_mat = np.where(norms == 0.0, 0.0, mat / safe_norms)
 
         relevances = norm_mat @ query_vec
-        keep_indices = np.flatnonzero(relevances >= min_score)
+        keep_mask = relevances >= min_score
+        keep_mask |= np.asarray(
+            [bool(item.get("identifier_bypass")) for item in candidates],
+            dtype=bool,
+        )
+        keep_indices = np.flatnonzero(keep_mask)
         if keep_indices.size == 0:
             logger.info("No chunks exceeded minimum relevance threshold.")
             return []

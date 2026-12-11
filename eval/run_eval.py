@@ -173,6 +173,10 @@ def run_evaluation(
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run the retrieval-only Samarth AI benchmark.")
     parser.add_argument("--questions", type=Path, default=QUESTIONS_PATH, help="JSON benchmark file")
+    hybrid_group = parser.add_mutually_exclusive_group()
+    hybrid_group.add_argument("--hybrid", dest="hybrid_enabled", action="store_true")
+    hybrid_group.add_argument("--no-hybrid", dest="hybrid_enabled", action="store_false")
+    parser.set_defaults(hybrid_enabled=None)
     parser.add_argument("--top-k", "--TOP_K", dest="top_k", type=int, default=settings.TOP_K)
     parser.add_argument("--fetch-k", "--FETCH_K", dest="fetch_k", type=int, default=settings.FETCH_K)
     parser.add_argument(
@@ -213,6 +217,9 @@ def main() -> None:
     if not active_questions:
         raise SystemExit(f"No non-empty questions in {args.questions}; fill the template first.")
 
+    if args.hybrid_enabled is not None:
+        settings.HYBRID_RETRIEVAL_ENABLED = args.hybrid_enabled
+
     # Import only when running an actual evaluation so --help and the metric
     # helpers remain usable without the Ollama client installed.
     from app.services.retrieval_service import RetrievalService
@@ -238,6 +245,7 @@ def main() -> None:
             "mmr_lambda": args.mmr_lambda,
             "min_relevance_score": args.min_relevance_score,
             "context_score_margin": settings.CONTEXT_SCORE_MARGIN,
+            "hybrid_enabled": settings.HYBRID_RETRIEVAL_ENABLED,
         },
         "metrics": metrics,
         "results": rows,

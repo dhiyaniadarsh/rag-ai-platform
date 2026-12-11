@@ -6,6 +6,7 @@ from app.core.config import settings
 from app.core.exceptions import VectorStoreException
 from app.core.logger import logger
 from app.models import EmbeddedChunk
+from app.repositories.keyword_index import KeywordIndex
 
 
 class ChromaRepository:
@@ -19,6 +20,7 @@ class ChromaRepository:
                 name=settings.COLLECTION_NAME,
                 metadata={"hnsw:space": "cosine"},
             )
+            self.keyword_index = KeywordIndex(settings.KEYWORD_INDEX_PATH)
             self._documents_cache: dict[str, str] | None = None
             self._stats_cache: dict[str, dict] | None = None
         except Exception as exc:
@@ -140,6 +142,7 @@ class ChromaRepository:
         """Delete all chunks belonging to a document identified by its file hash."""
         try:
             self.collection.delete(where={"file_hash": file_hash})
+            self.keyword_index.delete_file_hash(file_hash)
             self.invalidate_cache()
             logger.info(f"Deleted chunks for file hash: {file_hash}")
         except Exception as exc:
@@ -149,6 +152,7 @@ class ChromaRepository:
         """Delete all chunks belonging to a source filename."""
         try:
             self.collection.delete(where={"source": source})
+            self.keyword_index.delete_source(source)
             self.invalidate_cache()
             logger.info(f"Deleted chunks for source: {source}")
         except Exception as exc:
@@ -163,6 +167,7 @@ class ChromaRepository:
         documents = []
         embeddings = []
         metadatas = []
+        keyword_rows = []
 
         for chunk in embedded_chunks:
             source_tag = hashlib.sha1(chunk.source.encode("utf-8")).hexdigest()[:10]
@@ -188,6 +193,15 @@ class ChromaRepository:
             if chunk.section:
                 metadata["section"] = chunk.section
             metadatas.append(metadata)
+            keyword_rows.append(
+                {
+                    "chunk_id": ids[-1],
+                    "source": chunk.source,
+                    "file_hash": file_hash,
+                    "section": chunk.section,
+                    "text": chunk.text,
+                }
+            )
 
         try:
             self.collection.upsert(
@@ -196,6 +210,7 @@ class ChromaRepository:
                 embeddings=embeddings,
                 metadatas=metadatas,
             )
+            self.keyword_index.upsert(keyword_rows)
             self.invalidate_cache()
         except Exception as exc:
             raise VectorStoreException(f"Failed to store chunks in ChromaDB: {exc}") from exc

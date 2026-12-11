@@ -1,4 +1,4 @@
-from eval.run_eval import calculate_metrics, _page_or_section_matches, _source_matches
+from eval.run_eval import _page_or_section_matches, _parser, _source_matches, calculate_metrics
 
 
 def test_source_match_accepts_same_filename_and_case_insensitively():
@@ -35,3 +35,11 @@ def test_metrics_use_only_answerable_questions_with_expected_labels_for_hits():
     assert metrics["wrong_answer_rate_unanswerable"] == 1.0
     assert metrics["avg_retrieval_latency_ms"] == 30.0
     assert metrics["skipped_count"] == 1
+
+
+def test_eval_parser_can_force_hybrid_on_or_off():
+    parser = _parser()
+
+    assert parser.parse_args(["--hybrid"]).hybrid_enabled is True
+    assert parser.parse_args(["--no-hybrid"]).hybrid_enabled is False
+    assert parser.parse_args([]).hybrid_enabled is None

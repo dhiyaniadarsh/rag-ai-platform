@@ -21,6 +21,7 @@ from app.loaders.document_loader import DocumentLoader
 from app.loaders.docx_loader import DocxLoader
 from app.loaders.pdf_loader import PDFLoader
 from app.models import Chunk, Document, EmbeddedChunk, PageContent, RetrievalResult
+from app.prompts.default_prompt import DEFAULT_PROMPT
 from app.repositories.chroma_repository import ChromaRepository
 from app.services import chat_service, llm_service, retrieval_service
 from app.services.prompt_service import PromptService
@@ -208,7 +209,7 @@ def test_prompt_service_formats_history_and_sources():
     prompt = service.build_prompt(
         question="What next?",
         context="Context text",
-        sources=[{"source": "a.pdf", "chunk_index": 2, "page": 4}],
+        sources=[{"source": "a.pdf", "file_type": "pdf", "chunk_index": 2, "page": 4}],
         history=[
             {"role": "user", "content": "How do I start?"},
             {"role": "assistant", "content": "Open Student Import."},
@@ -217,15 +218,47 @@ def test_prompt_service_formats_history_and_sources():
     assert "User: How do I start?" in prompt
     assert "Assistant: Open Student Import." in prompt
     assert "Context text" in prompt
-    assert "1. a.pdf (Chunk 2, Page 4)" in prompt
+    assert "1. a.pdf (Page 4)" in prompt
     assert (
         service._format_sources(
-            [{"source": "b.docx", "section": "Grading", "chunk_index": 0, "page": 2}]
+            [
+                {
+                    "source": "b.docx",
+                    "file_type": "docx",
+                    "section": "Grading",
+                    "chunk_index": 0,
+                    "page": 2,
+                }
+            ]
         )
-        == "1. b.docx (Section: Grading, Chunk 0, Page 2)"
+        == "1. b.docx (Section: Grading)"
     )
-    assert service._format_sources([{"source": "a.pdf", "chunk_index": 0}]) == "1. a.pdf (Chunk 0)"
+    assert service._format_sources([{"source": "a.pdf", "chunk_index": 0}]) == "1. a.pdf"
+    assert service._format_sources([{"source": "b.docx", "section": " 2 ", "page": 2}]) == "1. b.docx"
     assert service._format_sources([None, {}, {"chunk_index": 1}]) == "No source metadata available."
+
+
+def test_default_prompt_formats_all_placeholders():
+    formatted = DEFAULT_PROMPT.format(
+        history="User: Earlier question",
+        context="Manual context details",
+        sources="1. guide.pdf",
+        question="How do I open the menu?",
+    )
+
+    assert "Manual context details" in formatted
+    assert "How do I open the menu?" in formatted
+    assert "User: Earlier question" in formatted
+    assert "1. guide.pdf" in formatted
+
+
+def test_default_prompt_refusal_matches_chat_service():
+    refusal_instruction = (
+        "reply with exactly this sentence and nothing else:\n"
+        f"{chat_service.NO_ANSWER_RESPONSE}\n2."
+    )
+
+    assert refusal_instruction in DEFAULT_PROMPT
 
 
 def test_retrieval_mmr_diversity_and_threshold(monkeypatch):
@@ -379,6 +412,7 @@ def test_mmr_matrix_matches_naive_reference_on_random_data():
 def test_chroma_repository_cosine_fetch_k_delete_and_cache(monkeypatch):
     with TemporaryDirectory(prefix="samarth-chroma-", ignore_cleanup_errors=True) as tmp_dir:
         monkeypatch.setattr(settings, "CHROMA_DIR", Path(tmp_dir) / "chroma")
+        monkeypatch.setattr(settings, "KEYWORD_INDEX_PATH", Path(tmp_dir) / "keywords.sqlite3")
         monkeypatch.setattr(settings, "COLLECTION_NAME", "test_cosine_collection")
         repo = ChromaRepository()
         assert repo.collection.metadata["hnsw:space"] == "cosine"

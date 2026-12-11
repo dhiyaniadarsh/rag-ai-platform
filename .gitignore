@@ -16,6 +16,8 @@ venv/
 data/manuals/
 data/*.db
 data/*.db-*
+data/*.sqlite3
+data/*.sqlite3-*
 chroma_db/
 
 # Environment and editor files
