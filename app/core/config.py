@@ -31,7 +31,8 @@ class Settings:
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
     OLLAMA_TIMEOUT_SECONDS: float = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
     OLLAMA_EMBED_TIMEOUT_SECONDS: float = float(os.getenv("OLLAMA_EMBED_TIMEOUT_SECONDS", "30"))
-    OLLAMA_MAX_CONCURRENT: int = int(os.getenv("OLLAMA_MAX_CONCURRENT", "4"))
+    OLLAMA_MAX_CONCURRENT: int = int(os.getenv("OLLAMA_MAX_CONCURRENT", "1"))
+    OLLAMA_KEEP_ALIVE: str = os.getenv("OLLAMA_KEEP_ALIVE", "24h")
     OLLAMA_QUEUE_WAIT_SECONDS: float = float(os.getenv("OLLAMA_QUEUE_WAIT_SECONDS", "15"))
     RATE_LIMIT_REQUESTS: int = int(os.getenv("RATE_LIMIT_REQUESTS", "20"))
     RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
@@ -48,14 +49,14 @@ class Settings:
     TOP_K: int = int(os.getenv("TOP_K", "4"))
     FETCH_K: int = int(os.getenv("FETCH_K", "12"))
     MMR_LAMBDA: float = float(os.getenv("MMR_LAMBDA", "0.65"))
-    MIN_RELEVANCE_SCORE: float = float(os.getenv("MIN_RELEVANCE_SCORE", "0.20"))
+    MIN_RELEVANCE_SCORE: float = float(os.getenv("MIN_RELEVANCE_SCORE", "0.60"))
     CONTEXT_SCORE_MARGIN: float = float(os.getenv("CONTEXT_SCORE_MARGIN", "0.0"))
     HYBRID_RETRIEVAL_ENABLED: bool = os.getenv("HYBRID_RETRIEVAL_ENABLED", "false").strip().lower() in {
         "1", "true", "yes", "on"
     }
 
     MEMORY_WINDOW_TURNS: int = int(os.getenv("MEMORY_WINDOW_TURNS", "6"))
-    MAX_HISTORY_CHARS: int = int(os.getenv("MAX_HISTORY_CHARS", "3000"))
+    MAX_HISTORY_CHARS: int = int(os.getenv("MAX_HISTORY_CHARS", "1000"))
     MAX_UPLOAD_SIZE_MB: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "25"))
 
     CORS_ORIGINS: list[str] = _parse_cors_origins(os.getenv("CORS_ORIGINS", "*"))

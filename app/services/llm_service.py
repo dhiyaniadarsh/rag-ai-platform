@@ -27,6 +27,7 @@ class LLMService:
             response = await client.chat(
                 model=self.model,
                 messages=[{"role": "user", "content": prompt}],
+                keep_alive=settings.OLLAMA_KEEP_ALIVE,
             )
         except (httpx.TimeoutException, asyncio.TimeoutError, TimeoutError) as exc:
             raise LLMException(
@@ -48,6 +49,7 @@ class LLMService:
                 model=self.model,
                 messages=[{"role": "user", "content": prompt}],
                 stream=True,
+                keep_alive=settings.OLLAMA_KEEP_ALIVE,
             )
             async for chunk in stream:
                 content = (chunk.get("message") or {}).get("content", "")

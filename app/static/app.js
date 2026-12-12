@@ -12,6 +12,35 @@ const state = {
   confirmResolver: null,
 };
 
+const REFUSAL_ANSWER = "I couldn't find this information in the manual.";
+const REFUSAL_HINT = "Try naming the module or screen, for example Examination, Programme or Student Portal.";
+const SMALLTALK_REPLY_TEXTS = new Set([
+  "Hello! I can answer questions about the Samarth eGov manuals, such as result processing, exam centers, grading setup, the student portal and importing students. What would you like to know?",
+  "You're welcome! Ask me anything else about the manuals.",
+  "Goodbye! Come back any time you have a question about the manuals.",
+]);
+
+function isRefusalAnswer(answer) {
+  const normalized = String(answer || "").trim().toLocaleLowerCase().replace(/\.$/, "").trim();
+  return normalized === REFUSAL_ANSWER.slice(0, -1).toLocaleLowerCase();
+}
+
+function isSmalltalkAnswer(answer) {
+  return SMALLTALK_REPLY_TEXTS.has(String(answer || "").trim());
+}
+
+function renderAssistantAnswer(bubble, answer) {
+  const refusal = isRefusalAnswer(answer);
+  bubble.classList.toggle("refusal-card", refusal);
+  bubble.innerHTML = renderMarkdown(answer || "");
+  if (refusal) {
+    const hint = document.createElement("p");
+    hint.className = "refusal-hint";
+    hint.textContent = REFUSAL_HINT;
+    bubble.appendChild(hint);
+  }
+}
+
 const els = {
   sidebar: document.getElementById("sidebar"),
   sidebarBackdrop: document.getElementById("sidebarBackdrop"),
@@ -23,6 +52,7 @@ const els = {
   conversationList: document.getElementById("conversationList"),
   healthStatus: document.getElementById("healthStatus"),
   healthText: document.getElementById("healthText"),
+  systemDetails: document.getElementById("systemDetails"),
   modelMeta: document.getElementById("modelMeta"),
   welcomeSubtitle: document.getElementById("welcomeSubtitle"),
   activeChatTitle: document.getElementById("activeChatTitle"),
@@ -319,7 +349,7 @@ function appendMessageRow(msg) {
   if (msg.role === "user") {
     bubble.textContent = msg.content;
   } else {
-    bubble.innerHTML = renderMarkdown(msg.content);
+    renderAssistantAnswer(bubble, msg.content);
   }
   bubbleWrap.appendChild(bubble);
 
@@ -328,7 +358,8 @@ function appendMessageRow(msg) {
   if (msg.role === "assistant") {
     sourcesEl = document.createElement("div");
     sourcesEl.className = "sources-row";
-    renderSourceChips(sourcesEl, msg.sources || []);
+    const hideSources = isRefusalAnswer(msg.content) || isSmalltalkAnswer(msg.content) || msg.kind === "smalltalk";
+    renderSourceChips(sourcesEl, hideSources ? [] : (msg.sources || []));
     bubbleWrap.appendChild(sourcesEl);
 
     footerEl = document.createElement("div");
@@ -344,18 +375,72 @@ function appendMessageRow(msg) {
 }
 
 function renderSourceChips(container, sources) {
-  container.innerHTML = "";
-  for (const src of sources) {
-    if (!src || !src.source) continue;
+  const ranked = [...(Array.isArray(sources) ? sources : [])]
+    .filter((src) => src && (src.source || src.filename))
+    .sort((left, right) => (Number(right.score) || 0) - (Number(left.score) || 0));
+  const unique = [];
+  const seen = new Set();
+  for (const src of ranked) {
+    const filename = src.source || src.filename;
+    const section = String(src.section || "").trim();
+    const numericSection = /^\d+(?:\.\d+)*$/.test(section);
+    const start = src.page_start ?? src.page;
+    const end = src.page_end ?? src.page_start ?? src.page;
+    const location = section && !numericSection ? `section:${section}` : (start != null ? `page:${start}-${end ?? start}` : "");
+    const key = `${filename}\u0000${location}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(src);
+  }
+
+  container.replaceChildren();
+  if (!unique.length) {
+    container.classList.add("hidden");
+    container.dataset.showAll = "false";
+    return;
+  }
+  container.classList.remove("hidden");
+  const expanded = container.dataset.showAll === "true";
+  const displayed = expanded ? unique : unique.slice(0, 3);
+  for (const src of displayed) {
+    const filename = src.source || src.filename;
+    const title = manualTitle(filename);
+    const isDocx = String(src.file_type || filename.split(".").pop()).toLowerCase() === "docx";
+    const section = String(src.section || "").trim();
+    const numericSection = /^\d+(?:\.\d+)*$/.test(section);
+    let label = title;
+    if (isDocx) {
+      if (section && !numericSection) label += ` · ${section}`;
+    } else {
+      const pageStart = src.page_start ?? src.page;
+      const pageEnd = src.page_end ?? src.page_start ?? src.page;
+      if (pageStart != null && pageEnd != null && String(pageStart) !== String(pageEnd)) {
+        label += ` · pp. ${pageStart}-${pageEnd}`;
+      } else if (pageStart != null || pageEnd != null) {
+        label += ` · p. ${pageStart ?? pageEnd}`;
+      }
+    }
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "source-chip";
-    const pageLabel = src.page ? `p. ${src.page}` : `chunk ${src.chunk_index ?? 0}`;
-    const sectionLabel = src.section ? ` • ${src.section}` : "";
-    const scoreLabel = src.score != null ? ` · ${Math.round(src.score * 100)}%` : "";
-    chip.innerHTML = `<span>📎 ${escapeHtml(src.source)} (${escapeHtml(pageLabel)}${escapeHtml(sectionLabel)})</span><span class="source-score">${escapeHtml(scoreLabel)}</span>`;
+    chip.textContent = `📎 ${label}`;
+    chip.title = filename;
+    chip.setAttribute("aria-label", `Open source ${label}`);
     chip.onclick = () => openPdfPreview(src);
     container.appendChild(chip);
+  }
+
+  if (unique.length > 3) {
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "source-toggle";
+    toggle.textContent = expanded ? "Show less" : `Show all (${unique.length})`;
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.onclick = () => {
+      container.dataset.showAll = String(!expanded);
+      renderSourceChips(container, sources);
+    };
+    container.appendChild(toggle);
   }
 }
 
@@ -372,7 +457,7 @@ function renderMessageFooter(container, msg) {
   };
   container.appendChild(copyBtn);
 
-  if (msg.id) {
+  if (msg.id && msg.kind !== "smalltalk" && !isSmalltalkAnswer(msg.content)) {
     const upBtn = document.createElement("button");
     upBtn.type = "button";
     upBtn.className = `feedback-btn${msg.feedback === 1 ? " active-up" : ""}`;
@@ -390,10 +475,19 @@ function renderMessageFooter(container, msg) {
     container.append(upBtn, downBtn);
   }
 
-  const meta = document.createElement("span");
-  const latency = msg.latency_ms != null ? `${(msg.latency_ms / 1000).toFixed(1)}s` : "";
-  meta.textContent = [msg.model, latency].filter(Boolean).join(" • ");
-  container.appendChild(meta);
+  if (msg.model) {
+    const model = document.createElement("span");
+    model.className = "message-model";
+    model.textContent = msg.model;
+    model.classList.toggle("hidden", !els.systemDetails.open);
+    container.appendChild(model);
+  }
+  if (msg.latency_ms != null) {
+    const latency = document.createElement("span");
+    latency.className = "message-latency";
+    latency.textContent = `${(msg.latency_ms / 1000).toFixed(1)} s`;
+    container.appendChild(latency);
+  }
 }
 
 async function sendFeedback(msg, rating, comment, footerEl) {
@@ -485,7 +579,7 @@ document.addEventListener("keydown", (event) => {
 async function openPdfPreview(src) {
   const filename = src.source || src.filename;
   if (!filename) return;
-  const parsedPage = Number(src.page);
+  const parsedPage = Number(src.page ?? src.page_start);
   const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
   const encoded = encodeURIComponent(filename);
   const isDocx = filename.toLowerCase().endsWith(".docx");
@@ -494,7 +588,6 @@ async function openPdfPreview(src) {
   const metaParts = [];
   if (src.page) metaParts.push(`Page ${src.page}`);
   if (src.section) metaParts.push(src.section);
-  if (src.chunk_index != null) metaParts.push(`Chunk ${src.chunk_index}`);
   els.pdfDrawerMeta.textContent = metaParts.join(" • ") || "Manual Preview";
 
   if (src.snippet) {
@@ -563,6 +656,25 @@ async function sendQuestion(question) {
   assistantUi.bubble.classList.add("streaming-cursor");
   assistantUi.bubble.innerHTML = "<p>Searching manuals...</p>";
 
+  const searchStartedAt = Date.now();
+  let searchCounterTimeout = null;
+  let searchCounterInterval = null;
+  let searchPlaceholderActive = true;
+  const stopSearchCounter = () => {
+    searchPlaceholderActive = false;
+    clearTimeout(searchCounterTimeout);
+    clearInterval(searchCounterInterval);
+  };
+  searchCounterTimeout = setTimeout(() => {
+    if (!searchPlaceholderActive) return;
+    const updateElapsed = () => {
+      const seconds = Math.floor((Date.now() - searchStartedAt) / 1000);
+      assistantUi.bubble.innerHTML = `<p>Searching manuals... <span class="search-elapsed">${seconds} s</span></p>`;
+    };
+    updateElapsed();
+    searchCounterInterval = setInterval(updateElapsed, 1000);
+  }, 3000);
+
   const controller = new AbortController();
   state.abortController = controller;
   setStreamingUi(true);
@@ -608,25 +720,33 @@ async function sendQuestion(question) {
           state.activeConversationId = payload.conversation_id;
         }
       } else if (eventName === "status") {
+        stopSearchCounter();
         assistantUi.bubble.innerHTML = `<p>${escapeHtml(payload.message || "Working...")}</p>`;
       } else if (eventName === "sources") {
         currentSources = payload.sources || [];
-        renderSourceChips(assistantUi.sourcesEl, currentSources);
       } else if (eventName === "delta") {
+        stopSearchCounter();
         streamedText += payload.text || "";
         assistantUi.bubble.innerHTML = renderMarkdown(streamedText);
         scrollToBottom();
       } else if (eventName === "done") {
+        stopSearchCounter();
+        const answer = payload.answer || streamedText;
+        const smalltalk = payload.kind === "smalltalk" || isSmalltalkAnswer(answer);
+        const refusal = isRefusalAnswer(answer);
         const finalMsg = {
           id: payload.message_id,
           role: "assistant",
-          content: payload.answer || streamedText,
-          sources: payload.sources || currentSources,
+          content: answer,
+          kind: smalltalk ? "smalltalk" : undefined,
+          sources: smalltalk || refusal
+            ? []
+            : (Array.isArray(payload.sources) ? payload.sources : currentSources),
           model: payload.model,
           latency_ms: payload.latency_ms,
           feedback: null,
         };
-        assistantUi.bubble.innerHTML = renderMarkdown(finalMsg.content);
+        renderAssistantAnswer(assistantUi.bubble, finalMsg.content);
         renderSourceChips(assistantUi.sourcesEl, finalMsg.sources);
         renderMessageFooter(assistantUi.footerEl, finalMsg);
       } else if (eventName === "error") {
@@ -650,6 +770,7 @@ async function sendQuestion(question) {
     const active = state.conversations.find((c) => c.id === state.activeConversationId);
     if (active) els.activeChatTitle.textContent = active.title;
   } catch (err) {
+    stopSearchCounter();
     if (err.name === "AbortError") {
       assistantUi.bubble.innerHTML = renderMarkdown(streamedText || "_(Generation stopped)_");
       await loadConversations();
@@ -660,6 +781,7 @@ async function sendQuestion(question) {
       );
     }
   } finally {
+    stopSearchCounter();
     assistantUi.bubble.classList.remove("streaming-cursor");
     state.abortController = null;
     setStreamingUi(false);
@@ -960,6 +1082,11 @@ els.syncAllBtn.onclick = async () => {
   }
 };
 els.manualSearchInput.oninput = renderDocuments;
+els.systemDetails.addEventListener("toggle", () => {
+  document.querySelectorAll(".message-model").forEach((model) => {
+    model.classList.toggle("hidden", !els.systemDetails.open);
+  });
+});
 els.cancelDeleteBtn.onclick = closeActiveModal;
 els.confirmDeleteBtn.onclick = () => {
   if (!state.confirmResolver) return;

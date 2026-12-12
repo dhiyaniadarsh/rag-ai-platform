@@ -101,7 +101,7 @@ Fill in the 50 question slots in `eval/questions.json`. Each entry has an ID, qu
 Run the benchmark after the manuals are indexed and Ollama is running:
 
 ```powershell
-venv\Scripts\python.exe -m eval.run_eval
+python eval/run_eval.py
 ```
 
 The runner calls retrieval only; it does not generate answers with the LLM. For unanswerable questions, a “wrong answer” is therefore a proxy: it counts when retrieval returns context. Blank questions are skipped. Hit@k uses answerable questions with both expected source and expected page/section filled in; source-only hit rate uses answerable questions with an expected source.
@@ -109,7 +109,13 @@ The runner calls retrieval only; it does not generate answers with the LLM. For 
 Override retrieval settings to compare runs:
 
 ```powershell
-venv\Scripts\python.exe -m eval.run_eval --top-k 4 --fetch-k 12 --mmr-lambda 0.65 --min-relevance-score 0.20
+python eval/run_eval.py --top-k 4 --fetch-k 12 --mmr-lambda 0.65 --min-relevance-score 0.60
+```
+
+The runner also accepts `--questions PATH` to select another benchmark file and `--hybrid` or `--no-hybrid` to choose retrieval mode. `--top-k`, `--fetch-k`, `--mmr-lambda`, and `--min-relevance-score` override the matching settings for one run. For example:
+
+```powershell
+python eval/run_eval.py --hybrid --top-k 4 --fetch-k 12 --mmr-lambda 0.65 --min-relevance-score 0.60
 ```
 
 Results are printed as a summary table and saved under `eval/results/` with a UTC timestamp. You can also pass a different benchmark file with `--questions path\to\questions.json`.
@@ -132,6 +138,10 @@ Use `--question` to change the prompt. Keep request counts modest on a local Oll
 
 ## Configuration
 
+### Demo settings
+
+The `.env.example` demo defaults use `MIN_RELEVANCE_SCORE=0.60`, `CONTEXT_SCORE_MARGIN=0.0`, `MAX_HISTORY_CHARS=1000`, `OLLAMA_MAX_CONCURRENT=1`, and `OLLAMA_KEEP_ALIVE=24h`. Copy the file to `.env` and adjust these values for local runs.
+
 Common `.env` settings and defaults:
 
 | Setting | Default | Purpose |
@@ -141,17 +151,18 @@ Common `.env` settings and defaults:
 | `EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model; keep the same model for existing vectors |
 | `OLLAMA_TIMEOUT_SECONDS` | `120` | Chat request timeout |
 | `OLLAMA_EMBED_TIMEOUT_SECONDS` | `30` | Embedding request timeout |
-| `OLLAMA_MAX_CONCURRENT` | `4` | Maximum concurrent Ollama chat pipelines |
+| `OLLAMA_MAX_CONCURRENT` | `1` | Maximum concurrent Ollama chat pipelines |
+| `OLLAMA_KEEP_ALIVE` | `24h` | How long Ollama keeps a model loaded after a request |
 | `OLLAMA_QUEUE_WAIT_SECONDS` | `15` | Maximum wait for an Ollama concurrency slot |
 | `RATE_LIMIT_REQUESTS` | `20` | Chat requests allowed per client in the window |
 | `RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding-window duration in seconds |
 | `COLLECTION_NAME` | `samarth_manuals_cosine` | ChromaDB collection name |
 | `TOP_K` / `FETCH_K` | `4` / `12` | Final retrieval count / vector candidate count |
 | `MMR_LAMBDA` | `0.65` | MMR relevance-diversity balance (0–1) |
-| `MIN_RELEVANCE_SCORE` | `0.20` | Minimum cosine relevance score |
+| `MIN_RELEVANCE_SCORE` | `0.60` | Minimum cosine relevance score |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `200` | Chunking settings |
 | `EMBEDDING_BATCH_SIZE` | `16` | Chunks embedded per Ollama request during ingestion |
-| `MEMORY_WINDOW_TURNS` / `MAX_HISTORY_CHARS` | `6` / `3000` | Conversation context limits |
+| `MEMORY_WINDOW_TURNS` / `MAX_HISTORY_CHARS` | `6` / `1000` | Conversation context limits |
 | `MAX_UPLOAD_SIZE_MB` | `25` | Maximum manual upload size |
 | `DATA_DIR` | `data/manuals` | Source manual directory |
 | `CHROMA_DIR` | `chroma_db` | Persistent vector-store directory |

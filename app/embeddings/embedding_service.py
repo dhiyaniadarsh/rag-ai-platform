@@ -24,7 +24,9 @@ class EmbeddingService:
         logger.info("Generating embedding...")
         client = self._create_client()
         try:
-            response = await client.embed(model=self.model, input=text)
+            response = await client.embed(
+                model=self.model, input=text, keep_alive=settings.OLLAMA_KEEP_ALIVE
+            )
             embeddings = response.get("embeddings") or []
             if not embeddings:
                 raise EmbeddingGenerationException("Ollama returned an empty embedding response.")
@@ -57,7 +59,9 @@ class EmbeddingService:
             inputs = [chunk.text for chunk in batch]
 
             try:
-                response = await client.embed(model=self.model, input=inputs)
+                response = await client.embed(
+                    model=self.model, input=inputs, keep_alive=settings.OLLAMA_KEEP_ALIVE
+                )
                 vectors = response.get("embeddings") or []
             except (httpx.TimeoutException, asyncio.TimeoutError, TimeoutError) as exc:
                 raise EmbeddingGenerationException(

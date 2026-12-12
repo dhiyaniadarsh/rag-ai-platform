@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Iterator
 import time
+import unicodedata
 
 from app.core.config import settings
 from app.core.logger import logger
@@ -11,6 +12,32 @@ from app.services.prompt_service import PromptService
 from app.services.retrieval_service import RetrievalService
 
 NO_ANSWER_RESPONSE = "I couldn't find this information in the manual."
+
+SMALLTALK_PHRASES = {
+    "greeting": frozenset({
+        "hi", "hii", "hello", "hey", "namaste", "namaskar", "good morning",
+        "good afternoon", "good evening", "hello ji",
+    }),
+    "thanks": frozenset({"thanks", "thank you", "dhanyavad", "shukriya"}),
+    "goodbye": frozenset({"bye", "goodbye", "see you"}),
+    "help": frozenset({
+        "help", "what can you do", "who are you", "kya kar sakte ho",
+        "aap kya kar sakte hain",
+    }),
+}
+
+SMALLTALK_REPLIES = {
+    "greeting": (
+        "Hello! I can answer questions about the Samarth eGov manuals, such as result processing, "
+        "exam centers, grading setup, the student portal and importing students. What would you like to know?"
+    ),
+    "help": (
+        "Hello! I can answer questions about the Samarth eGov manuals, such as result processing, "
+        "exam centers, grading setup, the student portal and importing students. What would you like to know?"
+    ),
+    "thanks": "You're welcome! Ask me anything else about the manuals.",
+    "goodbye": "Goodbye! Come back any time you have a question about the manuals.",
+}
 
 
 class ChatService:
@@ -25,6 +52,58 @@ class ChatService:
         self.prompt_service = PromptService()
         self.llm_service = LLMService()
         self.chat_repository = chat_repository or ChatRepository()
+
+    @staticmethod
+    def _smalltalk_kind(message: str) -> str | None:
+        normalized = "".join(
+            " " if unicodedata.category(char).startswith("P") else char
+            for char in str(message or "").casefold().strip()
+        )
+        normalized = " ".join(normalized.split())
+        if not normalized or len(normalized.split()) > 6:
+            return None
+        return next(
+            (kind for kind, phrases in SMALLTALK_PHRASES.items() if normalized in phrases),
+            None,
+        )
+
+    def _smalltalk_chat_result(
+        self,
+        conversation_id: str | None,
+        kind: str,
+        started: float,
+    ) -> ChatResult:
+        answer = SMALLTALK_REPLIES[kind]
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        message_id = self._save_assistant_message(conversation_id, answer, [], latency_ms)
+        return ChatResult(
+            answer=answer,
+            sources=[],
+            conversation_id=conversation_id,
+            message_id=message_id,
+            model=settings.LLM_MODEL,
+            latency_ms=latency_ms,
+        )
+
+    async def _smalltalk_chat_result_async(
+        self,
+        conversation_id: str | None,
+        kind: str,
+        started: float,
+    ) -> ChatResult:
+        answer = SMALLTALK_REPLIES[kind]
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        message_id = await asyncio.to_thread(
+            self._save_assistant_message, conversation_id, answer, [], latency_ms
+        )
+        return ChatResult(
+            answer=answer,
+            sources=[],
+            conversation_id=conversation_id,
+            message_id=message_id,
+            model=settings.LLM_MODEL,
+            latency_ms=latency_ms,
+        )
 
     def _build_retrieval_query(self, question: str, history: list[dict]) -> str:
         if not history:
@@ -151,6 +230,12 @@ class ChatService:
             conversation_id,
         )
 
+        smalltalk_kind = self._smalltalk_kind(question)
+        if smalltalk_kind:
+            return await self._smalltalk_chat_result_async(
+                resolved_conversation_id, smalltalk_kind, started
+            )
+
         retrieval_result = await self._retrieve_with_history_fallback(question, history)
 
         if not retrieval_result.context.strip():
@@ -207,6 +292,33 @@ class ChatService:
                 "model": settings.LLM_MODEL,
             },
         }
+
+        smalltalk_kind = self._smalltalk_kind(question)
+        if smalltalk_kind:
+            answer = SMALLTALK_REPLIES[smalltalk_kind]
+            yield {"event": "delta", "data": {"text": answer}}
+            yield {"event": "sources", "data": {"sources": []}}
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            message_id = await asyncio.to_thread(
+                self._save_assistant_message,
+                resolved_conversation_id,
+                answer,
+                [],
+                latency_ms,
+            )
+            yield {
+                "event": "done",
+                "data": {
+                    "conversation_id": resolved_conversation_id,
+                    "message_id": message_id,
+                    "answer": answer,
+                    "sources": [],
+                    "model": settings.LLM_MODEL,
+                    "latency_ms": latency_ms,
+                    "kind": "smalltalk",
+                },
+            }
+            return
 
         retrieval_result = await self._retrieve_with_history_fallback(question, history)
 
@@ -301,6 +413,10 @@ class ChatService:
             conversation_id,
         )
 
+        smalltalk_kind = self._smalltalk_kind(question)
+        if smalltalk_kind:
+            return self._smalltalk_chat_result(resolved_conversation_id, smalltalk_kind, started)
+
         retrieval_result = self._retrieve_with_history_fallback_sync(question, history)
 
         if not retrieval_result.context.strip():
@@ -355,6 +471,32 @@ class ChatService:
                 "model": settings.LLM_MODEL,
             },
         }
+
+        smalltalk_kind = self._smalltalk_kind(question)
+        if smalltalk_kind:
+            answer = SMALLTALK_REPLIES[smalltalk_kind]
+            yield {"event": "delta", "data": {"text": answer}}
+            yield {"event": "sources", "data": {"sources": []}}
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            message_id = self._save_assistant_message(
+                resolved_conversation_id,
+                answer,
+                [],
+                latency_ms,
+            )
+            yield {
+                "event": "done",
+                "data": {
+                    "conversation_id": resolved_conversation_id,
+                    "message_id": message_id,
+                    "answer": answer,
+                    "sources": [],
+                    "model": settings.LLM_MODEL,
+                    "latency_ms": latency_ms,
+                    "kind": "smalltalk",
+                },
+            }
+            return
 
         retrieval_result = self._retrieve_with_history_fallback_sync(question, history)
 
